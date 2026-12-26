@@ -116,3 +116,61 @@ I would add the failing question and its expected evidence to a regression test 
 ### 24. Is every incorrect answer a hallucination?
 
 No. If extraction loses the zero in **30** and the model repeats **3**, the model followed the supplied text but the answer contradicts the original page. If the model receives **30** and invents **3**, the answer conflicts with its evidence. Those cases need separate checks for extraction accuracy and answer faithfulness.
+
+## Structured page extraction
+
+### 25. How can a loader return the correct filename and the wrong text?
+
+The filename and the text can come from different paths. In one test, the loader used the argument to set `source` but always opened `sample.pdf`. A request for `second.pdf` returned the sample's 30-day notice under the second filename. A test that checks only the filename would pass. I would create two documents with distinct phrases, load each, and check both the source and the text. A missing path must also fail.
+
+### 26. Why separate PDF extraction from the command-line entry point?
+
+The loader owns the document's lifetime and extracts page records. The entry point chooses a file, calls the loader and presents the result. That lets a test or a future API call the same function without running the sample or parsing terminal output.
+
+### 27. Why return a list of dictionaries?
+
+Each dictionary keeps one page's text beside its page number, source filename and OCR flag. A list preserves the page order. A caller can inspect the second record even when its text is empty. Printing the list with `pprint` is a display choice that leaves the records unchanged.
+
+### 28. What does the annotation `list[dict]` guarantee?
+
+It tells a type checker that the function should return a list of dictionaries. It leaves the keys and value types unspecified. A typo such as `page_num` can go unnoticed. I would use a `TypedDict` to check known keys during development and a runtime validator when accepting records from another service.
+
+### 29. Why let the caller handle exceptions?
+
+The loader can report that a path is missing, a file is damaged or a document requires a password. A command-line tool can print the reason. A background worker could record a failed job. Returning an empty list for every error would hide the reason and could make failed ingestion look successful.
+
+### 30. What does metadata propagation mean in a retrieval pipeline?
+
+When page 12 becomes five chunks, each chunk should retain the original document ID and page number. Each also needs an identifier of its own. When retrieval returns one of those chunks, the backend can resolve its ID to page 12 without asking the language model to guess the page.
+
+### 31. Which metadata belongs in the embedding?
+
+I would test whether adding a short section heading improves search. For example, the heading “Resignation” gives context to the sentence “Thirty days are required.” I would keep ownership IDs and page numbers as structured fields for filtering and citations. To compare the two approaches, I would measure how often the correct passage appears in the top five results on the same questions.
+
+### 32. Why keep a page with no extractable text?
+
+It preserves the physical position of later pages and gives us a record to inspect. In our sample, page 2 is blank and still gets `needs_ocr=True`. That flag signals missing text. I would check for visible content before spending time on OCR and skip empty text during embedding.
+
+### 33. How would you keep users from retrieving each other's documents?
+
+I would derive the user identity from the authenticated request, verify access to the selected documents and enforce those restrictions inside the search query. I would test two accounts with similar documents and ask for a phrase that exists only in the other account. The unauthorized passage should never reach the model.
+
+### 34. Why keep a document ID when each page already has a source filename?
+
+Two users can each upload `policy.pdf`, and one user can upload multiple revisions. A stable document ID and version distinguish those files. The original filename is useful for display. A citation should resolve to the specific version that supplied the text.
+
+### 35. What would you change for a 10,000-page PDF?
+
+The list keeps all extracted text in memory until processing finishes. I would try yielding one record at a time and consuming records in bounded batches. The document must stay open while the generator reads pages and close even if the consumer stops early. I would compare peak memory, throughput and time to first batch.
+
+### 36. How would you make ingestion safe to retry?
+
+I would give each document version and chunking configuration a stable identity. A retry should write the same chunk IDs so an upsert replaces existing records. I would interrupt a job halfway, retry it and compare its final IDs and content with a clean run. Readers should only see a version once ingestion finishes.
+
+### 37. How would you measure extraction quality?
+
+I would prepare known examples with selectable text, blank pages, scans, tables, multiple columns and damaged files. I would check page positions, source labels, text order and critical numbers against the originals. For OCR, I would also measure character or word error rates. I would report missing digits separately because a single lost zero can change an answer.
+
+### 38. Can a correct answer still have an incorrect citation?
+
+Yes. A model might answer “30 days” and cite a page about annual leave. I would score the answer and the supporting page separately. The cited document version and page must contain evidence for the specific claim, including any conditions that change its meaning.
