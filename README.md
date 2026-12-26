@@ -1,6 +1,6 @@
 # DocMind AI
 
-The PDF loader uses PyMuPDF to print a document's page count and extract its text one page at a time. It numbers pages from 1 and displays a placeholder when a page has no extractable text.
+The PDF loader uses PyMuPDF to return one record per page. Each record contains the page's position in the PDF, its text, the source filename and a flag for pages with no extractable text.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -29,19 +29,22 @@ Export both pages as a PDF. Verify that the viewer shows two pages and that the 
 
 ## Run the loader
 
-From `backend`, run `python pdf_loader.py`. The script resolves `documents/sample.pdf` relative to the working directory.
+With the virtual environment active, run `python main.py` from `backend` or `python backend/main.py` from the project root. The entry point locates the sample relative to `main.py`.
 
 Expected output for the test document
 
 ```text
-Total pages : 2
-
-Page 1
-Notice period
-Employees must provide 30 days of written notice before resigning.
-
-Page 2
-[No extractable text]
+Total pages  2
+[{'page_number': 1,
+  'text': 'Notice period\n'
+          'Employees must provide 30 days of written notice before resigning.',
+  'source': 'sample.pdf',
+  'needs_ocr': False},
+ {'page_number': 2, 'text': '', 'source': 'sample.pdf', 'needs_ocr': True}]
 ```
 
-The loader trims whitespace at the start and end of each page. The placeholder only describes the extraction result. A blank page and a scan without a text layer can produce the same output. The script does not perform OCR.
+## Use the loader in Python
+
+From the backend, import `load_pdf` from `pdf_loader` and pass it a file path. The function opens that path, numbers pages from 1 and trims whitespace around each page's text. It preserves empty pages with `text=""` and `needs_ocr=True`. A blank page and a scan without a text layer can both set this flag. The loader does not perform OCR.
+
+The command-line entry point reports missing, empty, damaged, password-protected and unsupported documents. It prints a message and returns, so callers that need to distinguish failures programmatically should call `load_pdf` directly.

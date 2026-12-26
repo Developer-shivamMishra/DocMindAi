@@ -68,7 +68,7 @@ Garbage collection does not give me a reliable deadline for releasing a file han
 
 ### 16. What happens if the document is missing or corrupt?
 
-The current script lets the exception propagate. I would test a nonexistent path and a file containing invalid PDF bytes separately. A caller should be able to distinguish both failures from a valid document with an empty page.
+`load_pdf` lets PyMuPDF report a missing path or invalid file data. The command-line entry point catches those errors and prints a specific message. A valid document with a blank page still returns a record for that page. I tested all three cases independently.
 
 ### 17. Can you use the title in the metadata as a document ID?
 
@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader opens a PDF, iterates over its pages and extracts text. It strips surrounding whitespace, converts the page index to a one-based number and prints the result. For retrieval-augmented generation (RAG), I would next save page records, split them into passages and index each passage with its document and page IDs. At query time, the system could retrieve evidence and trace an answer back to the original page. The current script ends at extraction.
+The loader opens the requested PDF and returns one record per page. It strips surrounding whitespace, numbers pages from 1 and records the filename and an OCR flag. For retrieval-augmented generation (RAG), I would next split each page into passages and index them with their document and page IDs. At query time, the system could retrieve evidence and trace an answer back to the original page. The current script ends at extraction.
 
 ### 19. Why extract each page separately?
 
