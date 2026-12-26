@@ -51,3 +51,25 @@ A virtual environment isolates Python packages. A container can also package ope
 ### 12. How would you debug a loader that works only on your laptop?
 
 I would compare Python versions, installed packages, the working directory and the exact test PDF. Then I would reproduce the failure in a fresh environment. A missing local PDF and a missing Python package require different fixes.
+
+## PDF loading and metadata
+
+### 13. Why use PyMuPDF for this loader?
+
+It gives me the page count, document metadata and direct access to each page. I can first inspect a document using a few calls. If I need precise highlights later, the same library can return word coordinates.
+
+### 14. What does the context manager do?
+
+After opening the document, Python calls `__enter__()` and binds the result to `doc`. When execution leaves the block, Python calls `__exit__()` even if processing raised an exception. PyMuPDF uses that opportunity to close the document.
+
+### 15. Why close a PDF explicitly when Python has garbage collection?
+
+Garbage collection does not give me a reliable deadline for releasing a file handle. Putting the document in a `with` block makes its lifetime clear and avoids keeping files open across requests.
+
+### 16. What happens if the document is missing or corrupt?
+
+The current script lets the exception propagate. I would test a nonexistent path and a file containing invalid PDF bytes separately. A caller should be able to distinguish both failures from a valid document with an empty page.
+
+### 17. Can you use the title in the metadata as a document ID?
+
+No. Titles can be missing, duplicated or edited. I would generate a stable document ID at upload, keep the title for display and associate each page with that ID.

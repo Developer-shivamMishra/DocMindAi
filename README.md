@@ -1,6 +1,6 @@
 # DocMind AI
 
-The Python backend uses PyMuPDF for PDF processing.
+The PDF loader opens a local document with PyMuPDF and prints its page count and embedded metadata.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -26,3 +26,7 @@ Create a two-page document in a word processor. Put the following text on page 1
 > Employees must provide 30 days of written notice before resigning.
 
 Export both pages as a PDF. Verify that the viewer shows two pages and that the first page has selectable text. Save it as `backend/documents/sample.pdf`, creating the folder if needed. Git ignores PDFs, local environments and secrets.
+
+## Run the loader
+
+From `backend`, run `python pdf_loader.py`. Check that the page count is 2. The metadata fields depend on the application that created the PDF.
