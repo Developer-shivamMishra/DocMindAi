@@ -1,6 +1,6 @@
 # DocMind AI
 
-The PDF loader opens a local document with PyMuPDF and prints its page count and embedded metadata.
+The PDF loader uses PyMuPDF to print a document's page count and extract its text one page at a time. It numbers pages from 1 and displays a placeholder when a page has no extractable text.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -29,4 +29,19 @@ Export both pages as a PDF. Verify that the viewer shows two pages and that the 
 
 ## Run the loader
 
-From `backend`, run `python pdf_loader.py`. Check that the page count is 2. The metadata fields depend on the application that created the PDF.
+From `backend`, run `python pdf_loader.py`. The script resolves `documents/sample.pdf` relative to the working directory.
+
+Expected output for the test document
+
+```text
+Total pages : 2
+
+Page 1
+Notice period
+Employees must provide 30 days of written notice before resigning.
+
+Page 2
+[No extractable text]
+```
+
+The loader trims whitespace at the start and end of each page. The placeholder only describes the extraction result. A blank page and a scan without a text layer can produce the same output. The script does not perform OCR.
