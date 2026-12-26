@@ -4,6 +4,7 @@ from pprint import pprint
 import  pymupdf
 
 from pdf_loader import  load_pdf
+from chunker import chunk_pages
 
 def main():
     file_path = Path(__file__).parent / "documents" / "sample.pdf"
@@ -22,8 +23,12 @@ def main():
         print(error)
         return
 
-    print(f"Total pages  {len(pages)}")
-    pprint(pages,sort_dicts=False)
+    chunks = chunk_pages(pages)
+
+    print(f"Total pages : {len(pages)}")
+    print(f"Total chunks : {len(chunks)}")
+    pprint(chunks,sort_dicts = False)
+
 
 if __name__ == "__main__":
     main()

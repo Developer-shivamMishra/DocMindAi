@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader opens the requested PDF and returns one record per page. It strips surrounding whitespace, numbers pages from 1 and records the filename and an OCR flag. For retrieval-augmented generation (RAG), I would next split each page into passages and index them with their document and page IDs. At query time, the system could retrieve evidence and trace an answer back to the original page. The current script ends at extraction.
+The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The next part of retrieval-augmented generation (RAG) is to embed those passages and index their vectors alongside the evidence and document identifiers.
 
 ### 19. Why extract each page separately?
 
@@ -174,3 +174,53 @@ I would prepare known examples with selectable text, blank pages, scans, tables,
 ### 38. Can a correct answer still have an incorrect citation?
 
 Yes. A model might answer “30 days” and cite a page about annual leave. I would score the answer and the supporting page separately. The cited document version and page must contain evidence for the specific claim, including any conditions that change its meaning.
+
+## Document chunking
+
+### 39. What does chunking change about retrieval?
+
+It changes the unit we search. In a handbook, one passage may describe resignation while another discusses leave. Embedding them separately lets the retriever select the passage that addresses the question. Each passage still needs enough context to interpret its claims.
+
+### 40. Why start with RecursiveCharacterTextSplitter?
+
+It tries paragraph breaks, newlines, spaces and individual characters in that order. When a piece is too large, it tries a finer boundary. This gives us a local baseline that we can inspect without calling a model.
+
+### 41. Why start with 1,000 characters and 150 characters of overlap?
+
+These are experiment settings. They let a short rule and its surrounding sentences stay together while preserving some context across boundaries. Our 80-character sample verifies that short pages stay intact. It cannot tell us which settings work best for a long handbook.
+
+### 42. What goes wrong when chunks are too small?
+
+With a 45-character size and 10-character overlap, the sample heading “Notice period” becomes a separate chunk. A search could retrieve that heading alone, leaving the model without the 30-day requirement. I would check whether the passages returned for a question include the actual answer.
+
+### 43. What goes wrong when chunks are too large?
+
+One passage can cover several policies. The model may receive irrelevant details and spend more tokens processing them. I would compare how often the correct evidence appears near the top of the results and how much text the generator has to read.
+
+### 44. Does a 10-character overlap guarantee 10 repeated characters?
+
+No. The splitter tries to retain complete pieces when possible. In our small example the second chunk ends with “written” and the third starts with “written”. That shared word is seven visible characters. The heading and the following chunk have no overlap.
+
+### 45. How does semantic chunking differ from character-based splitting?
+
+Semantic chunking can score neighboring sentences with embeddings and split where the topic changes. Recursive character splitting relies on separators and length. I would compare both on documents where headings and topic changes rarely line up, accounting for the extra model calls.
+
+### 46. Why split each page independently?
+
+Every chunk can point to one physical page. This makes source attribution simple. The tradeoff is that overlap stops at the page boundary. If a condition continues on the next page, retrieval may need to include that neighboring page and cite both.
+
+### 47. How many chunks would 100,000 characters produce?
+
+For a single continuous text with fixed windows of 1,000 and overlap of 150, the stride is 850. The first window covers 1,000 characters. Covering the remaining 99,000 requires 117 more windows, or 118 total. Real counts vary with page boundaries and separators. I would measure the actual count before estimating embedding costs.
+
+### 48. How would you choose a chunk size for production?
+
+I would compare 500/50, 1,000/150 and 1,500/200 on the same documents and questions. I would label supporting passages in the original documents so changing chunk boundaries does not change the ground truth. I would keep the embedding model and retriever fixed, then compare evidence recall in the top five results, citation accuracy, latency and cost.
+
+### 49. Does chunking require an AI model?
+
+Our current splitter runs locally with deterministic rules. It counts characters. A model tokenizer may represent the same string with a different number of tokens, so I would check model input limits separately.
+
+### 50. Can correct extraction still lead to a wrong answer?
+
+Yes. Suppose the general rule says 30 days and the next sentence makes an exception of 7 days for probationary employees. If the split separates them and retrieval only returns the general rule, the model may miss the exception. I would inspect the retrieved passages before changing the prompt.
