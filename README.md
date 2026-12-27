@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI extracts text with PyMuPDF and splits each page into smaller passages with LangChain. Each chunk keeps its source filename and physical page number so a reader can trace it back to the PDF.
+DocMind AI extracts text with PyMuPDF, splits each page into passages with LangChain and generates a 768-dimensional Gemini embedding for the first nonempty chunk. Each chunk keeps its source filename and physical page number. The demo prints a vector preview and does not store embeddings.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -27,11 +27,21 @@ Create a two-page document in a word processor. Put the following text on page 1
 
 Export both pages as a PDF. Verify that the viewer shows two pages and that the first page has selectable text. Save it as `backend/documents/sample.pdf`, creating the folder if needed. Git ignores PDFs, local environments and secrets.
 
-## Run extraction and chunking
+## Generate a document embedding
+
+Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` in your shell or in the ignored file `backend/.env`. Keep the key out of source control. Example file with a placeholder
+
+```dotenv
+GEMINI_API_KEY=replace_with_your_key
+```
+
+Running the entry point sends the first nonempty chunk's text to Google. Use the synthetic sample above. To inspect extraction and chunking offline, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
 
 With the virtual environment active, run `python main.py` from `backend` or `python backend/main.py` from the project root. The entry point locates the sample relative to `main.py`.
 
-The sample has two pages and one chunk. Its first page fits within the default 1,000-character limit. The loader preserves page 2, but the chunker skips its empty text. The chunk output starts with the following lines.
+The program prints the chunk text, vector length and first ten values. Check for a length of 768. This verifies the output shape. Retrieval quality needs a separate test with relevant and unrelated passages.
+
+The sample has two pages and one chunk. Its first page fits within the default 1,000-character limit. The loader preserves page 2, but the chunker skips its empty text. The final chunk summary looks like this.
 
 ```text
 Total pages : 2

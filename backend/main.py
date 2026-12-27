@@ -1,6 +1,6 @@
 from pathlib import  Path
 from pprint import pprint
-
+from embeddings import embed_document
 import  pymupdf
 
 from pdf_loader import  load_pdf
@@ -24,6 +24,18 @@ def main():
         return
 
     chunks = chunk_pages(pages)
+
+    if not chunks:
+        print("No chunks available for emebedding.")
+        return
+
+    first_chunk= chunks[0]
+
+    vector = embed_document(first_chunk["text"])
+
+    print(f"chunk text : {first_chunk['text']}")
+    print(f"vector dimenstaions: {len(vector)}")
+    print(f"first 10 values : {vector[:10]}")
 
     print(f"Total pages : {len(pages)}")
     print(f"Total chunks : {len(chunks)}")
