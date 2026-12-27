@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The next part of retrieval-augmented generation (RAG) is to embed those passages and index their vectors alongside the evidence and document identifiers.
+The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds the first passage with Gemini. Full indexing, retrieval and answer generation remain future work.
 
 ### 19. Why extract each page separately?
 
@@ -224,3 +224,45 @@ Our current splitter runs locally with deterministic rules. It counts characters
 ### 50. Can correct extraction still lead to a wrong answer?
 
 Yes. Suppose the general rule says 30 days and the next sentence makes an exception of 7 days for probationary employees. If the split separates them and retrieval only returns the general rule, the model may miss the exception. I would inspect the retrieved passages before changing the prompt.
+
+## Document embeddings
+
+### 51. What does an embedding represent?
+
+An embedding is a learned numerical representation of an input. I can compare the vector of a question about quitting a job with the vector of a policy about resigning, even when they use different words. I keep the original passage because the reader needs the exact policy and its source.
+
+### 52. What is the difference between an embedding model and a generative model?
+
+An embedding model returns coordinates for comparing inputs. A generative model can write an answer from the passages retrieval found. Generating the first vector demonstrates only the representation stage.
+
+### 53. Why embed each chunk separately?
+
+One handbook may cover resignation, leave and salary. Separate vectors allow each passage to compete for relevance and keep its own page reference. The demo starts with one chunk. When extending it, I would test that each input maps to exactly one vector and its own source record.
+
+### 54. Do two vectors of length 768 always support a meaningful comparison?
+
+No. Two models can use different coordinate systems even at the same dimension. I would use the same model and output size, then follow the model's document and question formatting conventions. A length check alone cannot detect an incorrectly formatted prompt. See [Google's embedding task formats](https://ai.google.dev/gemini-api/docs/embeddings#task-types).
+
+### 55. How would you migrate to a different embedding model?
+
+I would build a separate index from the original chunks, recording the new model, dimension and input formatting. I would run the same labeled questions against both indexes, switch the query encoder and index together, and keep the old pair available for rollback.
+
+### 56. Why compare directions with cosine similarity?
+
+Cosine similarity divides the dot product by both vector lengths. Rescaling either vector by a positive factor leaves the score unchanged. For unit vectors, squared Euclidean distance equals two minus twice the cosine score, so the two metrics give the same ranking.
+
+### 57. Does a cosine score of 0.90 mean an answer is 90% correct?
+
+No. The score describes the angle between vectors. A passage about a 90-day notice period may be close to one about 30 days. I would test retrieval on questions with known evidence and separately verify whether the answer's number matches the cited passage.
+
+### 58. What can semantic retrieval miss?
+
+Small changes in policy numbers, dates, conditions or negation can change the answer while leaving two passages semantically close. I would include these cases in evaluation and compare dense retrieval with keyword search and reranking.
+
+### 59. How do dense and sparse vectors differ?
+
+A dense vector stores a value at every coordinate. A sparse representation can store just the nonzero coordinates, often associated with terms. Dense similarity can help match “quit” to “resign”, while a lexical method can help find an exact identifier such as “HR-17”.
+
+### 60. Why avoid embedding every document on every query?
+
+Stored document vectors can be reused until the content or encoding configuration changes. At query time I would embed the question once and compare it with the stored passage vectors. That keeps the number of embedding requests per question independent of the document count.
