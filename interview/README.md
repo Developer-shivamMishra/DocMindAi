@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds the first passage with Gemini. Full indexing, retrieval and answer generation remain future work.
+The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds the first passage, a comparison sentence and a question with Gemini. NumPy computes the two cosine scores. Searching all chunks, persistent indexing and answer generation remain future work.
 
 ### 19. Why extract each page separately?
 
@@ -266,3 +266,45 @@ A dense vector stores a value at every coordinate. A sparse representation can s
 ### 60. Why avoid embedding every document on every query?
 
 Stored document vectors can be reused until the content or encoding configuration changes. At query time I would embed the question once and compare it with the stored passage vectors. That keeps the number of embedding requests per question independent of the document count.
+
+## Query embeddings and cosine similarity
+
+### 61. What distinguishes asymmetric retrieval from symmetric search?
+
+In symmetric search, the inputs play the same role, such as two questions that may be duplicates. In asymmetric retrieval, the query asks for information and the passage supplies it. A paraphrase of the question can sound similar while leaving the question unanswered.
+
+### 62. Why keep document and query formatting outside the shared API helper?
+
+The document and question functions each assign one role. The helper forwards the prepared text unchanged. I caught a bug where the helper prefixed every request as a document. Both vectors still had 768 dimensions. I would test the exact outgoing strings with a mock client, then test how the real model ranks known passages.
+
+### 63. How would you test cosine similarity without an API key?
+
+Compare [1, 0] with [3, 0], [0, 1] and [-1, 0]. The expected scores are 1, 0 and -1. Then reverse each pair and check that the score stays the same. Empty, nonfinite, zero-length and mismatched vectors should fail clearly.
+
+### 64. When do cosine similarity, dot product and Euclidean distance give the same ranking?
+
+For unit vectors, the dot product equals cosine similarity, and squared Euclidean distance is twice one minus the cosine. Sorting by decreasing similarity then gives the same order as sorting by increasing distance. Without normalization, vector magnitude can affect dot product and distance.
+
+### 65. Why reject a zero vector instead of returning a score of zero?
+
+A zero vector has no direction, so the cosine denominator is zero. A score of zero already describes a valid comparison between perpendicular vectors. Returning it for invalid data could hide a failed embedding and change the ranking.
+
+### 66. Why implement an exact search baseline before adding a vector database?
+
+On a small corpus I can compute every cosine score and inspect the winning text and page. Later I can compare approximate results with this exact ranking under the same filters. Agreement with exact search measures index behavior. Human evidence labels tell me whether the underlying ranking is useful.
+
+### 67. How much work does one query require?
+
+For N stored vectors of dimension D, an exhaustive scan costs O(ND) arithmetic operations. Sorting all scores costs another O(N log N). Precomputing the document vectors removes repeated model calls. If only a few results are needed, a bounded heap can select K winners in O(N log K).
+
+### 68. What would an approximate index trade away?
+
+A graph index such as HNSW searches a subset of candidates. It can reduce search latency but miss a true nearest neighbor. I would compare recall against exact search, memory consumption and high-percentile latency using the same queries.
+
+### 69. How would you decide when to return no evidence?
+
+I would include questions with no supporting passage and questions with similar but incorrect alternatives. I would choose a threshold or reranking rule on a development set, then measure unsupported answers and missed evidence on held-out examples. The top result alone cannot establish that evidence exists.
+
+### 70. What is a hard negative for the resignation question?
+
+A cafeteria sentence is easy to reject. A 7-day policy for probationary employees is harder to reject when the question concerns a permanent employee. It shares the topic but applies under a different condition. I would include both policies in the index and check that the selected passage supports the correct employee category.

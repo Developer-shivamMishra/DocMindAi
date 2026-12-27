@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI extracts text with PyMuPDF, splits each page into passages with LangChain and generates a 768-dimensional Gemini embedding for the first nonempty chunk. Each chunk keeps its source filename and physical page number. The demo prints a vector preview and does not store embeddings.
+DocMind AI compares a question with two passages using Gemini embeddings and cosine similarity. The first passage comes from a local PDF. The second is a sentence about cafeteria hours, included to check whether a change of question reverses the ranking.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -27,7 +27,7 @@ Create a two-page document in a word processor. Put the following text on page 1
 
 Export both pages as a PDF. Verify that the viewer shows two pages and that the first page has selectable text. Save it as `backend/documents/sample.pdf`, creating the folder if needed. Git ignores PDFs, local environments and secrets.
 
-## Generate a document embedding
+## Compare a query with two passages
 
 Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` in your shell or in the ignored file `backend/.env`. Keep the key out of source control. Example file with a placeholder
 
@@ -35,23 +35,19 @@ Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_AP
 GEMINI_API_KEY=replace_with_your_key
 ```
 
-Running the entry point sends the first nonempty chunk's text to Google. Use the synthetic sample above. To inspect extraction and chunking offline, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+Each run makes three requests to Google. It sends the first nonempty PDF chunk, the question and the cafeteria sentence separately. Use the synthetic sample above. To inspect extraction and chunking offline, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
 
 With the virtual environment active, run `python main.py` from `backend` or `python backend/main.py` from the project root. The entry point locates the sample relative to `main.py`.
 
-The program prints the chunk text, vector length and first ten values. Check for a length of 768. This verifies the output shape. Retrieval quality needs a separate test with relevant and unrelated passages.
+The program requests 768 dimensions for each input and computes both cosine scores locally with NumPy. Change `question` in `backend/main.py` between runs to test these cases.
 
-The sample has two pages and one chunk. Its first page fits within the default 1,000-character limit. The loader preserves page 2, but the chunker skips its empty text. The final chunk summary looks like this.
+| Question | Expected behavior |
+| --- | --- |
+| How far in advance must I tell my employer I'm quitting? | The notice policy should score higher. |
+| When can I get lunch at the office? | The cafeteria passage should score higher. |
+| What is the capital of Japan? | Neither passage supports an answer, even though one may score higher. |
 
-```text
-Total pages : 2
-Total chunks : 1
-[{'source': 'sample.pdf',
-  'page_number': 1,
-  'chunk_number': 1,
-  'text': 'Notice period\n'
-          'Employees must provide 30 days of written notice before resigning.'}]
-```
+Compare the order of the scores. Cosine similarity measures direction and does not express the probability that an answer is correct. The demo uses only the first chunk and does not persist vectors or generate answers.
 
 ## Use the loader in Python
 
