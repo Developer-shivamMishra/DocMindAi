@@ -1,3 +1,4 @@
+import httpx2
 from pathlib import  Path
 from pprint import pprint
 from embeddings import embed_document
@@ -7,6 +8,7 @@ import  pymupdf
 
 from pdf_loader import  load_pdf
 from chunker import chunk_pages
+from retrieval import  build_index,search
 
 def main():
     file_path = Path(__file__).parent / "documents" / "sample.pdf"
@@ -31,26 +33,56 @@ def main():
         print("No chunks available for emebedding.")
         return
 
-    first_chunk= chunks[0]
+    chunks.extend([
+        {
+            "source":"done",
+            "page_number":1,
+            "chunk_number":1,
+            "text":"The office cafeteria server lunch at noon."
+         },
+          {
+            "source": "demo",
+            "page_number": 2,
+            "chunk_number": 1,
+            "text": "Parking permits expire in June."
+        }
+    ])
 
-    vector = embed_document(first_chunk["text"])
 
-    question = "How far is advance must I tell my employer I'm quitting?"
-    query_vector  = embed_query(question)
+    print(f"Total chunks : {len(chunks)}")
+    print(f"Generating document embeddings....")
 
-    unrelated = embed_document("The office cafateria serves lunch at noon.")
+    try:
+         index = build_index(chunks)
 
-    policy_score = cosine_similarity(query_vector,vector)
-    cafeteria_score=cosine_similarity(query_vector,unrelated)
+    except(httpx2.ConnectError,httpx2.TimeoutException):
+        print("Could  not reach gemini while building the index, Try agin later")
+        return
 
-    print(f"Question: {question}")
-    print(f"Query dimensions: {len(query_vector)}")
-    print(f"Policy similarity: {policy_score:.4f}")
-    print(f"Cafeteria similarity: {cafeteria_score:.4f}")
 
-    print(f"chunk text : {first_chunk['text']}")
-    print(f"vector dimenstaions: {len(vector)}")
-    print(f"first 10 values : {vector[:10]}")
+    print("Document index created succsfully.")
+
+    while True:
+        question = input("\n Ask a question or type exit : ")
+
+        if question.strip().lower() =="exit":
+            break
+
+        if not question.strip():
+            continue
+
+        try:
+            results = search(question, index, k=2,min_score=0.65)
+
+            if not results:
+                print("No relevant evidence found in the documents")
+                continue
+
+        except (httpx2.ConnectError, httpx2.TimeoutException):
+            print("Could not reach Gemini. Please repeat your question.")
+            continue
+
+        pprint(results,sort_dicts=False)
 
 
 
