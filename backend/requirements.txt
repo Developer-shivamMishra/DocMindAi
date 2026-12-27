@@ -1,5 +1,6 @@
 flatbuffers==26.12.11
 google-genai==3.12.0
+httpx2==2.18.2
 langchain-text-splitters==1.2.0
 networkx==3.7
 numpy==2.5.5

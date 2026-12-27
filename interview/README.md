@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds the first passage, a comparison sentence and a question with Gemini. NumPy computes the two cosine scores. Searching all chunks, persistent indexing and answer generation remain future work.
+The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds all chunks in memory and uses NumPy to rank them for each question. Persistent indexing and answer generation remain future work.
 
 ### 19. Why extract each page separately?
 
@@ -237,7 +237,7 @@ An embedding model returns coordinates for comparing inputs. A generative model 
 
 ### 53. Why embed each chunk separately?
 
-One handbook may cover resignation, leave and salary. Separate vectors allow each passage to compete for relevance and keep its own page reference. The demo starts with one chunk. When extending it, I would test that each input maps to exactly one vector and its own source record.
+One handbook may cover resignation, leave and salary. Separate vectors allow each passage to compete for relevance and keep its own page reference. The index pairs each chunk with its vector so sorting the scores preserves the source record.
 
 ### 54. Do two vectors of length 768 always support a meaningful comparison?
 
@@ -308,3 +308,61 @@ I would include questions with no supporting passage and questions with similar 
 ### 70. What is a hard negative for the resignation question?
 
 A cafeteria sentence is easy to reject. A 7-day policy for probationary employees is harder to reject when the question concerns a permanent employee. It shares the topic but applies under a different condition. I would include both policies in the index and check that the selected passage supports the correct employee category.
+
+## Top-K retrieval and evidence filtering
+
+### 71. What does Top-K mean in this implementation?
+
+I embed the question once, compare it with every indexed chunk and keep scores at or above the cutoff. I sort those candidates from highest to lowest and return up to K. Each result carries the original source, page and chunk number. The score belongs to that question, so I attach it to a copy of the record.
+
+### 72. Why retrieve multiple passages?
+
+One test asked for the resignation notice period and the lunch time. Cafeteria hours scored 0.7524 and the notice policy scored 0.7522. With K set to one, the result would omit the notice period. Both passages fit within K of two. The cafeteria passage was synthetic, so only the notice policy can be attributed to the PDF.
+
+### 73. How would you choose K?
+
+I would compare several K values on the same labeled questions and record how often all necessary passages appear, how much irrelevant text is retrieved and how many tokens the generator would consume. Questions with multiple parts deserve their own breakdown.
+
+### 74. How do a threshold and K interact?
+
+The threshold decides which passages qualify. K limits how many qualifying passages can be returned. With K of two and a cutoff of 0.65, scores of 0.80, 0.65 and 0.64 yield two results. Scores of 0.64 and 0.50 yield none.
+
+### 75. Why might a missing answer still produce a search result?
+
+The closest passage can share the topic without containing the answer. Before filtering, a maternity leave question retrieved a resignation passage at 0.6223. I would inspect the evidence for the requested benefit before generating any policy claim.
+
+### 76. Why separate indexing and search?
+
+The sample requires three document embeddings at startup. Two questions then require two query embeddings. Rebuilding on every question would repeat the three document calls and increase latency. I can verify reuse by counting calls in a test.
+
+### 77. What is the role of a reranker?
+
+The retriever finds a shortlist. A reranker examines each question and passage together to prioritize the strongest evidence. It cannot recover a passage excluded by an overly strict first-stage cutoff.
+
+### 78. Can you optimize exact Top-K search?
+
+A full scan computes N similarity scores and sorting all qualifying passages costs up to O(N log N). A bounded heap can select K results in O(N log K) for K greater than one. The vector comparisons still require a scan.
+
+### 79. Why consider Qdrant?
+
+The current list disappears on exit. A persistent vector store can reuse document vectors across restarts and filter by document and owner. I would compare search results against the exact NumPy baseline and test access restrictions independently.
+
+### 80. How did you choose 0.65?
+
+It separated several weak matches from the two relevant passages in an initial experiment. That small example cannot establish an optimal threshold. I would tune it on development questions and test on separate examples with missing answers and misleading alternatives.
+
+### 81. What happens if the threshold is too high or too low?
+
+A high cutoff can exclude valid evidence. A low cutoff can admit plausible but unsupported passages. I would measure both missed evidence on answerable questions and false matches on unanswerable questions.
+
+### 82. How do you score a query with two required passages?
+
+If both returned passages are relevant and both required passages are present, precision and recall are each 1 for that query. If only one relevant passage is returned, precision over returned passages remains 1 but recall falls to 0.5. I report a separate rejection rate for questions with no supporting passage.
+
+### 83. How would you improve retrieval for multi-part questions?
+
+I would try separate queries for the notice period and lunch time, combine the results by source and passage ID, then check coverage of each part. If only one has support, the answer should explicitly identify the missing part.
+
+### 84. Why distinguish a failed query from an empty result?
+
+A network failure means the search could not finish. An empty list means the search finished but no score cleared the cutoff. The CLI preserves the index after a query connection failure and prompts for another attempt. An empty search prints the no-evidence message and continues without printing the list.

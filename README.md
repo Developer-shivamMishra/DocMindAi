@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI compares a question with two passages using Gemini embeddings and cosine similarity. The first passage comes from a local PDF. The second is a sentence about cafeteria hours, included to check whether a change of question reverses the ranking.
+DocMind AI searches PDF passages from an interactive Python prompt. It embeds the passages once per session, ranks them by cosine similarity to each question and displays up to two matches with their source and page number.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -27,7 +27,7 @@ Create a two-page document in a word processor. Put the following text on page 1
 
 Export both pages as a PDF. Verify that the viewer shows two pages and that the first page has selectable text. Save it as `backend/documents/sample.pdf`, creating the folder if needed. Git ignores PDFs, local environments and secrets.
 
-## Compare a query with two passages
+## Search the sample
 
 Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` in your shell or in the ignored file `backend/.env`. Keep the key out of source control. Example file with a placeholder
 
@@ -35,19 +35,26 @@ Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_AP
 GEMINI_API_KEY=replace_with_your_key
 ```
 
-Each run makes three requests to Google. It sends the first nonempty PDF chunk, the question and the cafeteria sentence separately. Use the synthetic sample above. To inspect extraction and chunking offline, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+**Data sent to Google** includes every nonempty PDF chunk, two synthetic passages about lunch and parking, and each submitted question. Use the synthetic sample above. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
 
 With the virtual environment active, run `python main.py` from `backend` or `python backend/main.py` from the project root. The entry point locates the sample relative to `main.py`.
 
-The program requests 768 dimensions for each input and computes both cosine scores locally with NumPy. Change `question` in `backend/main.py` between runs to test these cases.
+The sample PDF yields one chunk. The program adds two demo passages so you can test ranking. Those passages are separate from the PDF. Start the program once, enter questions at the prompt and type `exit` to quit.
 
 | Question | Expected behavior |
 | --- | --- |
-| How far in advance must I tell my employer I'm quitting? | The notice policy should score higher. |
-| When can I get lunch at the office? | The cafeteria passage should score higher. |
-| What is the capital of Japan? | Neither passage supports an answer, even though one may score higher. |
+| How far in advance must I tell my employer I'm quitting? | Look for the 30-day notice policy on page 1. |
+| When can I get lunch at the office? | Look for the cafeteria passage. |
+| What is the resignation notice period and when is lunch served? | Check whether the results cover both parts. |
+| What is the company privacy policy? | None of the passages supports an answer. Check whether the filter rejects all three. |
 
-Compare the order of the scores. Cosine similarity measures direction and does not express the probability that an answer is correct. The demo uses only the first chunk and does not persist vectors or generate answers.
+## How retrieval works
+
+`build_index` pairs each chunk with a 768-dimensional Gemini embedding in memory. Each nonempty question requires one new query embedding. NumPy computes cosine similarity against every indexed vector. The CLI keeps scores at or above 0.65, sorts them in descending order and returns at most two results. The underlying `search` function defaults to three.
+
+The cutoff is experimental. An empty result means no passage reached the cutoff. A high score alone cannot establish that a passage answers the question. The program displays retrieved evidence and does not generate an answer.
+
+If the connection fails during a query, repeat the question at the prompt. The index stays in memory. A startup connection failure ends the session, and restarting rebuilds the index.
 
 ## Use the loader in Python
 
