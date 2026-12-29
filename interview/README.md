@@ -9,6 +9,8 @@ Use the questions to practice explaining a decision, the risk it addresses and h
 | [Qdrant](#qdrant-persistence-and-ingestion) · [Document filters](#multi-document-retrieval) | Storage and scope |
 | [Grounded answers and citations](#grounded-answers-and-citations) | 98–105 |
 | [API reliability](#api-reliability) | 106–109 |
+| [FastAPI and request validation](#fastapi-and-request-validation) | 110–124 |
+| [Application lifecycle and dependencies](#application-lifecycle-and-dependencies) | 125–136 |
 
 [Review the pipeline and a worked citation example](../README.md#how-an-answer-reaches-the-terminal)
 
@@ -491,3 +493,115 @@ Each attempt adds latency and may consume quota. Repeated requests can worsen an
 ### 109. How does insufficient evidence differ from an unavailable model?
 
 If neither policy mentions maternity leave, the assistant should explain that the documents lack support. A 503 means the service could not complete the request, so the contents of the documents remain unresolved. Show a retry message for the outage. Track invalid citations separately during diagnosis because the current CLI also uses the evidence fallback for those.
+
+## FastAPI and request validation
+
+### 110. Why choose FastAPI for this application?
+
+FastAPI exposes Python functions over HTTP. I reused the existing retrieval and generation functions and added a validated request model that a React client can call.
+
+### 111. How do FastAPI and Uvicorn divide the work?
+
+Uvicorn accepts connections and passes requests to the application through ASGI. FastAPI matches routes, resolves dependencies, validates inputs and builds responses. In `api:app`, the first name identifies the module and the second identifies its application object.
+
+### 112. What is ASGI?
+
+The Asynchronous Server Gateway Interface defines how servers and Python applications exchange connection metadata and events. Its scope describes a connection, while receive and send functions carry events in each direction.
+
+### 113. How does ASGI differ from WSGI?
+
+WSGI defines a synchronous HTTP request and response interface. ASGI uses asynchronous events, which also support long-lived connections such as WebSockets. Either interface can serve an ordinary JSON endpoint.
+
+### 114. What does Pydantic do in DocMind AI?
+
+It validates the incoming question and scope. A separate model describes the generated answer and evidence IDs. The backend still has to check that the cited IDs belong to this request.
+
+### 115. What is the difference between a type hint and runtime validation?
+
+A Python annotation describes an expected type. Pydantic reads that annotation and checks incoming values when constructing a model. For example, a JSON number fails the question string field.
+
+### 116. What happens when a caller submits an invalid scope?
+
+FastAPI returns 422 with validation details. The route handler never calls the embedding function. A test can verify the response code and check that the mock embedding call count stayed at zero.
+
+### 117. Why validate before making an AI request?
+
+Trimming and checking length catches blank or oversized questions before they consume model quota. A character limit controls input size approximately. A complete token budget must also account for the prompt and retrieved passages.
+
+### 118. How does a route decorator work?
+
+When the module loads, `@app.post("/ask")` registers the function as the handler for that method and path. In Express, the equivalent registration passes a callback to `app.post`.
+
+### 119. Why use POST for questions and GET for health?
+
+GET retrieves the service status. POST accepts a structured question and scope in the body, keeping the question out of the URL. Body logging and transport protection still require attention.
+
+### 120. When should a FastAPI route use def or async def?
+
+FastAPI runs a normal synchronous route in a worker thread. An async route runs on the event loop and can suspend at an awaited operation. The current synchronous Gemini calls fit a normal route.
+
+### 121. Will changing the handler to async def make it faster?
+
+Changing the declaration alone can make concurrency worse if blocking calls run on the event loop. Use awaitable clients or offload blocking work, then measure latency under concurrent load.
+
+### 122. How do OpenAPI and Swagger UI relate?
+
+OpenAPI describes the API in a machine-readable schema. Swagger UI reads that schema to build the interactive interface at `/docs`. The request model documents the allowed scopes.
+
+### 123. What is the difference between liveness and readiness?
+
+Liveness checks whether the process responds. Readiness checks whether it can accept useful work. The current health handler can succeed during a Gemini outage.
+
+### 124. Does validation enforce access control?
+
+No. A valid scope only proves that the value is allowed by the schema. A multi-user service must authenticate callers and restrict the selected documents to those each caller may read.
+
+## Application lifecycle and dependencies
+
+### 125. What belongs in FastAPI lifespan?
+
+Acquire shared resources at startup and release them on shutdown. Here the API opens local Qdrant, initializes the index and closes the client in a finally block.
+
+### 126. Why initialize the index once per process?
+
+Opening the store and parsing PDFs on every request would repeat work and risk a local storage lock conflict. Sharing the initialized client leaves only query-specific processing on the request path.
+
+### 127. What does yield do inside lifespan?
+
+The application completes startup when the context manager reaches yield. It resumes cleanup when the server exits the context. A finally block also handles exceptions during initialization after the client opens.
+
+### 128. What is dependency injection?
+
+A handler declares what it needs and a provider supplies it. FastAPI calls `get_store` using the HTTP request and passes the result into the handler. The handler can focus on search and generation.
+
+### 129. How does dependency injection help testing?
+
+Override `get_store` through `app.dependency_overrides` to supply controlled resources. If the test also runs lifespan, isolate the startup database separately because the route override does not change startup.
+
+### 130. How do application state and request state differ?
+
+Application state holds resources shared within a running app instance. Request state lasts for one request. A database client belongs on the application, while a request ID or caller identity belongs on the request.
+
+### 131. Can multiple workers share app.state?
+
+Each worker has its own memory and runs its own startup logic. With this local Qdrant directory, use one worker. A separate database server can support multiple application processes.
+
+### 132. Why reuse document embeddings?
+
+Unchanged chunks can reuse stored vectors across restarts, saving time and quota. A new question still needs its own embedding. Changing the embedding model may require a new collection and re-indexing even if the text stays identical.
+
+### 133. What happens if startup fails before yield?
+
+The application fails startup. For example, an empty index raises an error and the cleanup block closes Qdrant. Inspect startup logs before debugging route code.
+
+### 134. Why return 503 for an upstream server failure?
+
+The application could not complete the request because a dependency failed. A 503 lets the frontend offer a retry. A successful search with insufficient evidence instead returns a normal answer with empty sources.
+
+### 135. What goes wrong if startup indexes thousands of PDFs?
+
+Startup time grows with document volume and delays readiness. I would move ingestion to background workers, track its status and expose each new version only after indexing succeeds.
+
+### 136. How would you scale the API for multiple users?
+
+Authenticate users, apply ownership filters before retrieval and move vectors to a shared database service. Separate ingestion from serving, limit concurrent model calls and measure retrieval latency, generation latency and failure rates independently.

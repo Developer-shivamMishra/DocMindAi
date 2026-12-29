@@ -10,6 +10,11 @@ from generation import generate_answer
 BASE = Path(__file__).parent
 COLLECTION = "docmind_gemini2_768_v1"
 
+DOCUMENTS = {
+    "employee": "sample.pdf",
+    "contractor": "contractor.pdf"
+}
+
 def point_id(document_id:str,chunk:dict) ->str:
 
     key=(
@@ -103,46 +108,41 @@ def search_documents(client:QdrantClient,question:str,ids:list[str],document_ids
 
     return results
 
+def initialize_store(client:QdrantClient)->list[str]:
+
+    if not client.collection_exists(COLLECTION):
+        client.create_collection(
+            collection_name=COLLECTION,
+            vectors_config = models.VectorParams(
+                size=768,
+                distance = models.Distance.COSINE
+            )
+        )
+
+    ids = []
+
+    for document_id,filename in DOCUMENTS.items():
+
+        pages = load_pdf(
+            str(BASE / "documents" / filename)
+        )
+
+        chunks=chunk_pages(pages)
+
+        ids.extend(
+            ingest(client,document_id,chunks)
+        )
+
+    return ids
+
 
 def main():
     client= QdrantClient(path=str(BASE / ".qdrant"))
 
     try:
 
-        if not client.collection_exists(COLLECTION):
-            client.create_collection(
-                                    collection_name=COLLECTION,
-
-                                    vectors_config=models.VectorParams(
-                                         size=768,
-                                         distance=models.Distance.COSINE
-                                     )
-
-                                )
-
-
-        documents = {
-            "employee":"sample.pdf",
-            "contractor": "contractor.pdf"
-        }
-
-        ids= []
-
-        for document_id,filename in documents.items():
-
-            pages= load_pdf(
-            str(BASE/"documents" /filename)
-            )
-
-            chunks = chunk_pages(
-            pages
-            )
-
-            ids.extend(ingest(
-            client,
-            document_id,
-            chunks
-            ))
+        documents=DOCUMENTS
+        ids = initialize_store(client)
 
         if not ids:
             print("No text to index.")
