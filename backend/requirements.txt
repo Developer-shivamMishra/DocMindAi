@@ -13,4 +13,5 @@ pymupdf4llm==2.3
 pymupdf_layout==2.3
 python-dotenv==1.2.5
 PyYAML==6.0.5
+qdrant-client==1.21.0
 tabulate==0.10.0

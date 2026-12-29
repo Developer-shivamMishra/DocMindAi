@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI searches PDF passages from an interactive Python prompt. It embeds the passages once per session, ranks them by cosine similarity to each question and displays up to two matches with their source and page number.
+DocMind AI searches PDF passages from an interactive Python prompt. The Qdrant demo saves chunk embeddings across restarts. A separate NumPy demo provides an in-memory baseline. Both display passages with source and page references.
 
 [Engineering interview questions and answers](interview/README.md)
 
@@ -35,7 +35,24 @@ Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_AP
 GEMINI_API_KEY=replace_with_your_key
 ```
 
-**Data sent to Google** includes every nonempty PDF chunk, two synthetic passages about lunch and parking, and each submitted question. Use the synthetic sample above. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+**Data sent to Google** includes text that needs embedding and each submitted question. Use the synthetic sample above. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+
+## Persistent search with Qdrant
+
+From `backend`, run `python vector_store.py`. Type `exit` at the question prompt, then run the same command again in PowerShell. The sample uses 45 characters per chunk and a target overlap of 10 to demonstrate reuse on a short PDF.
+
+| Run with the sample | Total | New | Reused |
+| --- | ---: | ---: | ---: |
+| Empty collection | 3 | 3 | 0 |
+| Unchanged document | 3 | 0 | 3 |
+
+The program parses the PDF on every start. Each point ID comes from the document ID, page number, chunk number and text. Only missing IDs trigger a document embedding request and an upsert. Asking a question still requires a query embedding.
+
+The local collection `docmind_gemini2_768_v1` uses 768-dimensional vectors and cosine distance. The CLI searches the current chunk IDs and returns up to three matches without a minimum score. With three chunks, compare the order for different questions. All three may appear even when none answers the question.
+
+The demo uses one fixed document ID, `employee-policy`. Obsolete points remain on disk but the current ID filter excludes them. The ignored `backend/.qdrant/` folder contains passage text and vectors. Close the running script before opening that local store in another process.
+
+## In-memory comparison with NumPy
 
 With the virtual environment active, run `python main.py` from `backend` or `python backend/main.py` from the project root. The entry point locates the sample relative to `main.py`.
 
@@ -48,7 +65,7 @@ The sample PDF yields one chunk. The program adds two demo passages so you can t
 | What is the resignation notice period and when is lunch served? | Check whether the results cover both parts. |
 | What is the company privacy policy? | None of the passages supports an answer. Check whether the filter rejects all three. |
 
-## How retrieval works
+### How the in-memory baseline works
 
 `build_index` pairs each chunk with a 768-dimensional Gemini embedding in memory. Each nonempty question requires one new query embedding. NumPy computes cosine similarity against every indexed vector. The CLI keeps scores at or above 0.65, sorts them in descending order and returns at most two results. The underlying `search` function defaults to three.
 

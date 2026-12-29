@@ -35,10 +35,10 @@ def main():
 
     chunks.extend([
         {
-            "source":"done",
+            "source":"demo",
             "page_number":1,
             "chunk_number":1,
-            "text":"The office cafeteria server lunch at noon."
+            "text":"The office cafeteria serves lunch at noon."
          },
           {
             "source": "demo",
