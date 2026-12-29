@@ -58,7 +58,14 @@ Obsolete points remain on disk but the current ID filter excludes them. The igno
 
 ## Run the FastAPI server
 
-Prepare both PDFs above and exit the Qdrant CLI first. The local database supports one application process at a time. From `backend` with the virtual environment active, run
+Prepare both PDFs above and exit the Qdrant CLI first. The local Qdrant directory supports one application process at a time. Start MongoDB and add these settings to `backend/.env` alongside the Gemini key. This example assumes a local development database. Use the connection string for your deployment if it requires credentials.
+
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27017/
+MONGODB_DB=docmind_ai
+```
+
+From `backend` with the virtual environment active, run
 
 ```powershell
 python -m uvicorn api:app --reload
@@ -88,10 +95,26 @@ A successful response includes both policies. Wording and citation order may var
 | Check | Expected result |
 | --- | --- |
 | GET /health | 200 confirms the process responds. It does not test Gemini. |
+| GET /ready | 200 when MongoDB answers a ping. A PyMongo failure during the check returns 503. |
 | POST /ask with no scope | Searches both policies. Use `employee` or `contractor` to narrow retrieval. |
 | Invalid scope, extra field or question outside 3–1,000 characters after trimming | 422 before the handler calls the embedding service. |
 | Insufficient evidence | 200 with a fallback answer and empty sources. |
 | Gemini server error during search or generation | 503 with a message in `detail`. |
+
+### MongoDB connection and readiness
+
+[database.py](backend/database.py) creates a PyMongo client with a five-second server selection timeout. FastAPI pings MongoDB before indexing the PDFs. If that initial ping fails, startup stops and the clients close. After startup, [GET /ready](http://127.0.0.1:8000/ready) performs a fresh ping. In Swagger UI select **Try it out → Execute** and read **Server response**. The static example under **Responses** does not run the check.
+
+| Python expression | Role |
+| --- | --- |
+| `MongoClient(uri)` | Manages the connection pool for one application process. |
+| `mongo_client[db_name]` | Selects a database handle, like `client.db(name)` in the Node.js driver. |
+| `Depends(get_database)` | Supplies the handle stored on `app.state` to a route. |
+| `db.command("ping")` | Checks server responsiveness. A successful ping does not verify write access. |
+
+Selecting a database and pinging the server creates no application records. The database may remain invisible in Compass until the first write. Qdrant still serves document retrieval. The readiness check covers MongoDB only.
+
+[MongoDB interview questions](interview/README.md#mongodb-and-pymongo)
 
 ### FastAPI for Express developers
 
