@@ -1,9 +1,11 @@
 from pathlib import Path
+from google.genai import errors
 from qdrant_client import QdrantClient,models
 from uuid import NAMESPACE_URL,uuid5
 from pdf_loader  import load_pdf
 from chunker  import chunk_pages
 from embeddings import embed_document,embed_query
+from generation import generate_answer
 
 BASE = Path(__file__).parent
 COLLECTION = "docmind_gemini2_768_v1"
@@ -177,11 +179,20 @@ def main():
                 print ("No  chunks in the selected documents")
                 continue
 
-            for result  in results:
-                print(f"\nSource : {result['source']}")
-                print(f"\npage : {result['page_number']}")
-                print(f"\nscore : {result['score']:.4f}")
-                print(f"\nText : {result['text']}")
+            try:
+                 response = generate_answer(question, results)
+
+            except errors.ServerError as error:
+                 print(f"\nGemini unavailable ({error.code}). Try again later.")
+                 continue
+
+            print("\nAnswer",response["answer"])
+
+            for source in response["sources"]:
+                print(
+                    f"Source :{source['source']}"
+                    f"| Page: {source['page_number']}"
+                )
 
     finally:
         client.close()
