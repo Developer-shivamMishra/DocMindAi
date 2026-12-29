@@ -1,3 +1,4 @@
+fastapi==0.170.3
 flatbuffers==26.12.11
 google-genai==3.12.0
 httpx2==2.18.2
@@ -8,6 +9,7 @@ onnxruntime==1.32.0
 packaging==26.4
 protobuf==7.37.1
 psutil==7.2.2
+pydantic==2.14.4
 pymupdf==2.3
 pymupdf4llm==2.3
 pymupdf_layout==2.3
@@ -15,3 +17,4 @@ python-dotenv==1.2.5
 PyYAML==6.0.5
 qdrant-client==1.21.0
 tabulate==0.10.0
+uvicorn[standard]==0.58.0

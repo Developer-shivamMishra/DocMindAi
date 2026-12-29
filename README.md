@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI answers questions about PDFs from an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
+DocMind AI answers questions about PDFs through FastAPI or an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
 
 [Engineering interview questions and answers](interview/README.md) · [RAG study notes](#how-an-answer-reaches-the-terminal) · [Troubleshooting](#diagnosing-an-answer)
 
@@ -35,7 +35,7 @@ Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_AP
 GEMINI_API_KEY=replace_with_your_key
 ```
 
-**Data sent to Google** includes text that needs embedding and each submitted question. The Qdrant CLI also sends retrieved passages for answer generation, even when it reuses stored embeddings. Use the two synthetic policies in this guide. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+**Data sent to Google** includes text that needs embedding and each submitted question. The API and Qdrant CLI also send retrieved passages for answer generation, even when they reuse stored embeddings. Use the two synthetic policies in this guide. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
 
 ## Persistent search with Qdrant
 
@@ -55,6 +55,58 @@ The program parses both PDFs on every start. Each point ID comes from the docume
 The local collection `docmind_gemini2_768_v1` uses 768-dimensional vectors and cosine distance. Qdrant ranks current chunks from the selected documents and returns up to three matches without a minimum score. Both policies may appear for an unrelated question when searching `all`.
 
 Obsolete points remain on disk but the current ID filter excludes them. The ignored `backend/.qdrant/` folder contains passage text and vectors. Close the running script before opening that local store in another process.
+
+## Run the FastAPI server
+
+Prepare both PDFs above and exit the Qdrant CLI first. The local database supports one application process at a time. From `backend` with the virtual environment active, run
+
+```powershell
+python -m uvicorn api:app --reload
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) and select **POST /ask → Try it out**. The API has no authentication. Keep it local and use synthetic data.
+
+```json
+{
+  "question": "Compare employee and contractor notice periods.",
+  "scope": "all"
+}
+```
+
+A successful response includes both policies. Wording and citation order may vary.
+
+```json
+{
+  "answer": "Contractors must give 14 days of written notice to end a contract. Employees must provide 30 days of written notice before resigning.",
+  "sources": [
+    {"source": "contractor.pdf", "page_number": 1},
+    {"source": "sample.pdf", "page_number": 1}
+  ]
+}
+```
+
+| Check | Expected result |
+| --- | --- |
+| GET /health | 200 confirms the process responds. It does not test Gemini. |
+| POST /ask with no scope | Searches both policies. Use `employee` or `contractor` to narrow retrieval. |
+| Invalid scope, extra field or question outside 3–1,000 characters after trimming | 422 before the handler calls the embedding service. |
+| Insufficient evidence | 200 with a fallback answer and empty sources. |
+| Gemini server error during search or generation | 503 with a message in `detail`. |
+
+### FastAPI for Express developers
+
+| Express concept | DocMind AI implementation |
+| --- | --- |
+| Server entry point | Uvicorn imports the `app` object from [api.py](backend/api.py). |
+| Connect before listening | Lifespan opens Qdrant and calls the same `initialize_store` as the CLI. Startup waits for indexing. |
+| `app.locals` | `app.state` holds a client and active chunk IDs for this process. Shutdown closes the client in `finally`. |
+| Validated `req.body` | Pydantic parses JSON into `QuestionRequest`. The separate `Request` object provides HTTP and application context. |
+| Supplying a service to a handler | `Depends(get_store)` resolves the shared resources for each request. It does not re-index PDFs. |
+| `res.status(503).json(...)` | Raising `HTTPException` stops the route and produces an HTTP error response. |
+
+The synchronous handler runs in a thread pool because the current embedding and generation clients block while waiting for responses. The document selector filters retrieval. A future multi-user version must enforce permissions separately.
+
+[FastAPI interview questions](interview/README.md#fastapi-and-request-validation) · [Lifecycle and dependencies](interview/README.md#application-lifecycle-and-dependencies)
 
 ## How an answer reaches the terminal
 
