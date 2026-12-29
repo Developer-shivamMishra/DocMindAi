@@ -11,6 +11,7 @@ Use the questions to practice explaining a decision, the risk it addresses and h
 | [API reliability](#api-reliability) | 106–109 |
 | [FastAPI and request validation](#fastapi-and-request-validation) | 110–124 |
 | [Application lifecycle and dependencies](#application-lifecycle-and-dependencies) | 125–136 |
+| [MongoDB and PyMongo](#mongodb-and-pymongo) | 137–150 |
 
 [Review the pipeline and a worked citation example](../README.md#how-an-answer-reaches-the-terminal)
 
@@ -605,3 +606,61 @@ Startup time grows with document volume and delays readiness. I would move inges
 ### 136. How would you scale the API for multiple users?
 
 Authenticate users, apply ownership filters before retrieval and move vectors to a shared database service. Separate ingestion from serving, limit concurrent model calls and measure retrieval latency, generation latency and failure rates independently.
+
+## MongoDB and PyMongo
+
+### 137. Why use MongoDB alongside Qdrant?
+
+Qdrant searches chunk vectors. MongoDB can hold user accounts, ownership records and conversations. A shared document ID can link each chunk to its document record. The current integration verifies MongoDB connectivity before those records are introduced.
+
+### 138. How does PyMongo compare with Mongoose?
+
+PyMongo is the official Python driver and exposes collections directly. Mongoose adds an object-document mapping layer to the Node.js driver. In this Python application Pydantic validates API input and PyMongo performs database operations.
+
+### 139. What problem does connection pooling solve?
+
+Establishing a network connection for each operation adds latency. The driver lets operations borrow and return existing connections. One client can manage many connections.
+
+### 140. Why create the client during application startup?
+
+Each application process can reuse its client's pool across requests. The lifespan function also provides a clear place to check connectivity and close the client during shutdown.
+
+### 141. Does constructing MongoClient prove the server is reachable?
+
+No. Server discovery can run in the background. A ping forces a round trip. The configured 5,000 milliseconds limit server selection, which is only one part of an operation.
+
+### 142. How do a client, database and collection differ?
+
+The client manages communication. A database groups collections. A collection stores documents. In PyMongo, `client["docmind_ai"]["users"]` selects the users collection.
+
+### 143. What is BSON?
+
+BSON is the binary document format MongoDB uses. It supports types such as ObjectId, dates and binary values. An API must decide how to represent those values in JSON.
+
+### 144. What is an ObjectId?
+
+The usual MongoDB document identifier is a 12-byte value with a timestamp, a process-specific random component and a counter. Its common string form contains 24 hexadecimal characters.
+
+### 145. Why keep the connection string in environment configuration?
+
+The deployment can change hosts or credentials without editing source code. Keep local environment files out of Git and avoid printing the URI in logs because it can contain a password.
+
+### 146. How do liveness and readiness differ in DocMind AI?
+
+The health route returns a static response. The readiness route pings MongoDB. If the database becomes unavailable after startup, health can still return 200 while readiness returns 503.
+
+### 147. What happens when MongoDB fails during startup versus later?
+
+An initial ping failure aborts startup and releases resources. A later ping failure raises a PyMongo exception that the readiness handler maps to 503. Subsequent checks can succeed after connectivity returns.
+
+### 148. Why inject the database into a handler?
+
+The provider retrieves the shared handle from application state. A test can override that provider with a fake database that raises an exception, exercising the error response without stopping MongoDB.
+
+### 149. Why might Compass show no database after a successful ping?
+
+Selecting a database returns a handle. A ping writes no data. Creating a collection or inserting the first document normally makes the database visible.
+
+### 150. How would you prevent duplicate registrations under concurrency?
+
+Apply the same email normalization policy to every registration, create a unique index on that field and handle duplicate key errors. Two simultaneous requests could both pass an initial lookup before either writes, so the database must enforce uniqueness.
