@@ -78,7 +78,7 @@ No. Titles can be missing, duplicated or edited. I would generate a stable docum
 
 ### 18. Walk me through the ingestion pipeline. Which parts have you implemented?
 
-The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The demo embeds all chunks in memory and uses NumPy to rank them for each question. Persistent indexing and answer generation remain future work.
+The loader returns one record per page, including the filename, physical page number, trimmed text and an OCR flag. The chunker splits each nonempty page independently and numbers the resulting passages. The NumPy baseline ranks passages in memory. The Qdrant demo persists embeddings, reuses saved points and filters searches to the current chunk IDs. Both return evidence. Answer generation remains future work.
 
 ### 19. Why extract each page separately?
 
@@ -366,3 +366,41 @@ I would try separate queries for the notice period and lunch time, combine the r
 ### 84. Why distinguish a failed query from an empty result?
 
 A network failure means the search could not finish. An empty list means the search finished but no score cleared the cutoff. The CLI preserves the index after a query connection failure and prompts for another attempt. An empty search prints the no-evidence message and continues without printing the list.
+
+## Qdrant persistence and ingestion
+
+### 85. How do you verify that a vector survives restart?
+
+Close the client and reopen the same storage path. Retrieve the point, check its payload and vector length, and verify the application can reuse it with embedding calls blocked. Testing a fresh process also rules out a Python variable retaining the result.
+
+### 86. When would you use retrieve versus query_points?
+
+I use `retrieve` to check specific point IDs before ingestion. I use `query_points` when the question is known but the best matching passage is unknown. Search returns scores that depend on the question.
+
+### 87. Why use UUID5 for point IDs?
+
+Given the same namespace and name, UUID5 returns the same identifier. The name includes document ID, page number, chunk number and text. This allows a restarted process to compute candidate IDs before paying for embeddings. Moving the same text to a different chunk position changes its ID.
+
+### 88. How can point count stay constant while embedding costs increase?
+
+I accidentally converted the function `point_id` to a string for every retrieved record. The set contained one repeated function description. The CLI reported one reuse, but no UUID matched, so it embedded every chunk again. Upsert kept the stored count at three. Reading `point.id` fixed membership checks. I verified the correction by counting calls and writes separately.
+
+### 89. What does idempotent ingestion mean here?
+
+An unchanged rerun keeps the same points. For the three-chunk sample, the first run made three document embedding calls. The repeat test made zero calls and zero upserts. Two concurrent workers could still both observe a missing point and pay for duplicate work.
+
+### 90. What happens after an interrupted ingestion?
+
+Only successfully written points can be reused. In a simulated interruption after one write, restarting reused the first point and embedded the two remaining chunks. A failure after embedding but before writing could require that one embedding again.
+
+### 91. How do you keep obsolete chunks out of results?
+
+The demo passes a list of current point IDs to the search filter. An edited chunk receives a new ID and its old ID drops out of the list. Storage cleanup is separate. For a larger service, I would filter by authorized owner, document and active version, then retire obsolete points.
+
+### 92. Why avoid downloading vectors when checking for duplicates?
+
+The ingest decision depends only on whether each ID exists. Requesting neither payloads nor vectors avoids loading the full text and hundreds of coordinates per point. A set of returned IDs supports fast membership checks.
+
+### 93. Why can all three passages appear for every question?
+
+The Qdrant example requests three candidates from three eligible points with no score threshold. Even an unrelated question can return all three in a different order. A ranking test needs more candidates than the requested limit, while an abstention test also needs a relevance rule.

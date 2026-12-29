@@ -12,3 +12,6 @@ __pycache__/
 
 # Local documents
 documents/
+
+# Local Qdrant vectors and extracted text
+.qdrant/
