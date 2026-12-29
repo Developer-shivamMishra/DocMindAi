@@ -1,8 +1,8 @@
 # DocMind AI
 
-DocMind AI searches PDF passages from an interactive Python prompt. The Qdrant demo saves chunk embeddings across restarts. A separate NumPy demo provides an in-memory baseline. Both display passages with source and page references.
+DocMind AI answers questions about PDFs from an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
 
-[Engineering interview questions and answers](interview/README.md)
+[Engineering interview questions and answers](interview/README.md) · [RAG study notes](#how-an-answer-reaches-the-terminal) · [Troubleshooting](#diagnosing-an-answer)
 
 ## Set up on Windows
 
@@ -35,7 +35,7 @@ Create a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_AP
 GEMINI_API_KEY=replace_with_your_key
 ```
 
-**Data sent to Google** includes text that needs embedding and each submitted question. Use the synthetic sample above. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
+**Data sent to Google** includes text that needs embedding and each submitted question. The Qdrant CLI also sends retrieved passages for answer generation, even when it reuses stored embeddings. Use the two synthetic policies in this guide. For a local exercise without API requests, skip to [Compare chunk boundaries](#compare-chunk-boundaries).
 
 ## Persistent search with Qdrant
 
@@ -55,6 +55,54 @@ The program parses both PDFs on every start. Each point ID comes from the docume
 The local collection `docmind_gemini2_768_v1` uses 768-dimensional vectors and cosine distance. Qdrant ranks current chunks from the selected documents and returns up to three matches without a minimum score. Both policies may appear for an unrelated question when searching `all`.
 
 Obsolete points remain on disk but the current ID filter excludes them. The ignored `backend/.qdrant/` folder contains passage text and vectors. Close the running script before opening that local store in another process.
+
+## How an answer reaches the terminal
+
+Ask “How do employee and contractor notice periods differ?” and choose `all`. A supported answer should distinguish **30 days for employees** from **14 days for contractors** and cite page 1 of each PDF.
+
+| Operation | What happens in DocMind AI | Why it matters |
+| --- | --- | --- |
+| Extract | [PDF loader](backend/pdf_loader.py) keeps page numbers and flags pages without text. | A citation can point back to the original page. A scanned page may need OCR. |
+| Split | [Chunker](backend/chunker.py) keeps each passage within one page. | Smaller passages narrow the search, but splitting a rule from its exception can change its meaning. |
+| Embed | [Embeddings](backend/embeddings.py) converts passages and questions into 768 numbers each using `gemini-embedding-2`. | Similar wording is optional. “Quitting” can match “resigning.” |
+| Retrieve | [Vector store](backend/vector_store.py) filters by current point IDs and selected policies, then ranks by cosine similarity. | A high score means a passage is close to the query. It can still concern the wrong policy. |
+| Generate | [Generation](backend/generation.py) sends the question and numbered passages to `gemini-3.5-flash`. | The model can compare the rules using the actual text. |
+| Cite | Python checks the returned IDs and looks up each source and page. | The application controls which files can appear in the citations. |
+
+### Three IDs with different lifetimes
+
+| Identifier | Example | Lifetime |
+| --- | --- | --- |
+| Document ID | `employee` | Identifies the policy across ingestion runs. |
+| Point ID | A deterministic UUID | Repeats when document ID, page, chunk position and text stay the same. |
+| Evidence ID | `1` | Identifies a passage only within the current question. A different ranking can assign it to another passage. |
+
+### Following one citation
+
+Suppose the employee passage ranks first. Python keeps the full record under key `1` and sends Gemini only the passage ID and text. One possible structured response is
+
+```json
+{
+  "answer": "Employees must give 30 days of written notice before resigning.",
+  "evidence_ids": [1]
+}
+```
+
+The Pydantic `Answer` model defines the expected fields and types. Python checks that every cited ID exists, removes repeated IDs in first-seen order and resolves `1` to `sample.pdf`, page 1. A valid citation can still accompany a wrong number. Compare each factual claim with the cited passage.
+
+## Diagnosing an answer
+
+| Symptom | First check |
+| --- | --- |
+| Only one policy appears in a comparison | Choose `all` and inspect the passages returned by `search_documents` before generation. |
+| The answer swaps 14 and 30 days | If both passages are present, check how the generated answer assigns each rule to its group. |
+| The assistant declines a maternity leave question | Neither example covers leave. A refusal is appropriate even if Qdrant finds similar text. |
+| A supported question gets the fallback | Check for a blank answer, missing citations or an unknown evidence ID. These share the same fallback. |
+| Gemini reports 503 | The service reported temporary unavailability. The CLI prompts again after generation retries run out. |
+
+Generation allows four attempts in total for HTTP 500, 502, 503 and 504. The three waits start at 2, 4 and 8 seconds, each with up to one extra second of random delay. The cap is 15 seconds per wait. This policy applies to the generation client. The CLI catches server errors during generation only. Query embedding happens before that handler.
+
+Practice with [grounded answers](interview/README.md#grounded-answers-and-citations) and [API reliability](interview/README.md#api-reliability).
 
 ## In-memory comparison with NumPy
 
