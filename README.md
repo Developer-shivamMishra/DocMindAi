@@ -39,18 +39,22 @@ GEMINI_API_KEY=replace_with_your_key
 
 ## Persistent search with Qdrant
 
-From `backend`, run `python vector_store.py`. Type `exit` at the question prompt, then run the same command again in PowerShell. The sample uses 45 characters per chunk and a target overlap of 10 to demonstrate reuse on a short PDF.
+Alongside `backend/documents/sample.pdf`, save a text-based PDF named `contractor.pdf` containing the following sentence.
+
+> Contractors must give 14 days of written notice to end a contract.
+
+From `backend`, run `python vector_store.py`. Ask “How much notice should I give?” and select `employee` for the 30-day policy, `contractor` for the 14-day policy or `all` for both. Type `exit` at the question prompt and restart to check reuse. The default chunk settings produce one chunk per short policy. The CLI prints one summary per document.
 
 | Run with the sample | Total | New | Reused |
 | --- | ---: | ---: | ---: |
-| Empty collection | 3 | 3 | 0 |
-| Unchanged document | 3 | 0 | 3 |
+| Empty collection | 1 | 1 | 0 |
+| Unchanged document | 1 | 0 | 1 |
 
-The program parses the PDF on every start. Each point ID comes from the document ID, page number, chunk number and text. Only missing IDs trigger a document embedding request and an upsert. Asking a question still requires a query embedding.
+The program parses both PDFs on every start. Each point ID comes from the document ID, page number, chunk number and text. Only missing IDs trigger a document embedding request and an upsert. Asking a question still requires a query embedding.
 
-The local collection `docmind_gemini2_768_v1` uses 768-dimensional vectors and cosine distance. The CLI searches the current chunk IDs and returns up to three matches without a minimum score. With three chunks, compare the order for different questions. All three may appear even when none answers the question.
+The local collection `docmind_gemini2_768_v1` uses 768-dimensional vectors and cosine distance. Qdrant ranks current chunks from the selected documents and returns up to three matches without a minimum score. Both policies may appear for an unrelated question when searching `all`.
 
-The demo uses one fixed document ID, `employee-policy`. Obsolete points remain on disk but the current ID filter excludes them. The ignored `backend/.qdrant/` folder contains passage text and vectors. Close the running script before opening that local store in another process.
+Obsolete points remain on disk but the current ID filter excludes them. The ignored `backend/.qdrant/` folder contains passage text and vectors. Close the running script before opening that local store in another process.
 
 ## In-memory comparison with NumPy
 
