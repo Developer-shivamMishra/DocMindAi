@@ -404,3 +404,21 @@ The ingest decision depends only on whether each ID exists. Requesting neither p
 ### 93. Why can all three passages appear for every question?
 
 The Qdrant example requests three candidates from three eligible points with no score threshold. Even an unrelated question can return all three in a different order. A ranking test needs more candidates than the requested limit, while an abstention test also needs a relevance rule.
+
+## Multi-document retrieval
+
+### 94. Why store a document ID alongside a point ID?
+
+Each point identifies one chunk. The document ID groups chunks belonging to the same policy, so one filter can select every passage in that policy.
+
+### 95. Why apply the document filter before selecting the top K?
+
+If the top three global matches all come from the contractor policy, filtering those results afterward leaves an employee search empty. Filtering during search lets the best employee passages compete for those three places.
+
+### 96. What do the two Qdrant filter conditions enforce?
+
+The point ID must belong to the current ingestion and the payload must identify a selected document. An old employee chunk fails the first condition. A current contractor chunk fails the second during an employee search.
+
+### 97. Can a document selector enforce access control?
+
+A caller can request any scope. A service must authenticate the caller, determine permitted documents on the server and restrict retrieval to the intersection of permitted and requested IDs.

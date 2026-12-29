@@ -67,7 +67,10 @@ def ingest(client:QdrantClient,document_id:str,chunks:list[dict])->list[str]:
     return ids
 
 
-def search_documents(client:QdrantClient,question:str,ids:list[str],k:int=3)-> list[dict]:
+def search_documents(client:QdrantClient,question:str,ids:list[str],document_ids:list[str],k:int=3)-> list[dict]:
+
+    if not ids or not document_ids:
+        return []
     query_vector = embed_query(question)
 
     response = client.query_points(
@@ -75,7 +78,11 @@ def search_documents(client:QdrantClient,question:str,ids:list[str],k:int=3)-> l
         query=query_vector,
         query_filter=models.Filter(
             must=[
-                models.HasIdCondition(has_id=ids)
+                models.HasIdCondition(has_id=ids),
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchAny(any=document_ids)
+                )
             ]
         ),
         limit=k,
@@ -112,21 +119,28 @@ def main():
                                 )
 
 
-        pages = load_pdf(
-            str(BASE / "documents" / "sample.pdf")
-        )
+        documents = {
+            "employee":"sample.pdf",
+            "contractor": "contractor.pdf"
+        }
 
-        chunks = chunk_pages(
-            pages,
-            chunk_size=45,
-            chunk_overlap=10
-        )
+        ids= []
 
-        ids = ingest(
+        for document_id,filename in documents.items():
+
+            pages= load_pdf(
+            str(BASE/"documents" /filename)
+            )
+
+            chunks = chunk_pages(
+            pages
+            )
+
+            ids.extend(ingest(
             client,
-            "employee-policy",
+            document_id,
             chunks
-        )
+            ))
 
         if not ids:
             print("No text to index.")
@@ -140,12 +154,28 @@ def main():
             if not question.strip():
                 continue
 
-            results = search_documents(
+            scope = input("Search employee, contractor or all: ").strip().lower()
+
+            if scope != "all" and scope not in documents:
+                print("Unknown selection")
+                continue
+
+            selected= (
+                list(documents)
+                if scope == "all"
+                else [scope]
+            )
+
+            results  =search_documents(
                 client,
                 question,
-                ids=ids,
+                ids,
+                selected,
                 k=3
             )
+            if not  results:
+                print ("No  chunks in the selected documents")
+                continue
 
             for result  in results:
                 print(f"\nSource : {result['source']}")
