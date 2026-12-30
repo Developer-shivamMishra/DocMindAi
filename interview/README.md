@@ -12,6 +12,7 @@ Use the questions to practice explaining a decision, the risk it addresses and h
 | [FastAPI and request validation](#fastapi-and-request-validation) | 110–124 |
 | [Application lifecycle and dependencies](#application-lifecycle-and-dependencies) | 125–136 |
 | [MongoDB and PyMongo](#mongodb-and-pymongo) | 137–150 |
+| [Dynamic PDF uploads](#dynamic-pdf-uploads) | 151–165 |
 
 [Review the pipeline and a worked citation example](../README.md#how-an-answer-reaches-the-terminal)
 
@@ -664,3 +665,65 @@ Selecting a database returns a handle. A ping writes no data. Creating a collect
 ### 150. How would you prevent duplicate registrations under concurrency?
 
 Apply the same email normalization policy to every registration, create a unique index on that field and handle duplicate key errors. Two simultaneous requests could both pass an initial lookup before either writes, so the database must enforce uniqueness.
+
+## Dynamic PDF uploads
+
+### 151. What happens during upload?
+
+Validate the file, check its ID, extract text, index chunks in Qdrant and publish the MongoDB record after indexing succeeds.
+
+### 152. What does multipart/form-data do?
+
+It separates fields and binary files using a boundary. A browser sending FormData supplies the boundary.
+
+### 153. How does UploadFile differ from bytes?
+
+UploadFile exposes a spooled file. A bytes parameter loads the entire file into memory. Reading one byte beyond the limit detects oversized input.
+
+### 154. Why check more than the MIME type?
+
+The sender controls the metadata. A broken PDF can even have a valid header, so the parser must check the content.
+
+### 155. How do you prevent duplicate embeddings?
+
+Check the file digest in MongoDB first. On partial retries, use point IDs to skip existing chunks.
+
+### 156. What does content-based deduplication identify?
+
+Identical bytes match even after renaming. Changing PDF metadata can change the digest while leaving visible text unchanged.
+
+### 157. Why separate document and chunk IDs?
+
+The document ID selects a PDF. Each point ID identifies a passage for individual ranking.
+
+### 158. Why separate ingestion from retrieval?
+
+A document embedding can serve many questions. Only the query needs a new embedding on each search.
+
+### 159. What belongs in MongoDB?
+
+Store the filename, size, counts, point IDs and creation time. Exclude the potentially large ID array from listing responses.
+
+### 160. What if embedding fails halfway through?
+
+Partial points lack a completed MongoDB record and remain excluded from retrieval. Retrying can reuse them.
+
+### 161. What does idempotency mean here?
+
+Submitting identical bytes twice should leave one record and the same searchable points.
+
+### 162. How would you handle a 500-page PDF?
+
+Store the file durably and queue a background job. Return a job ID, report progress and publish only when indexing completes.
+
+### 163. When is temporary storage useful?
+
+Path-only parsers may need a file. Opening available bytes as a stream avoids a second file and potential Windows cleanup errors.
+
+### 164. Why serialize uploads?
+
+Two requests could both miss a record and duplicate embedding work. The lock protects a single process. Multiple workers need shared coordination.
+
+### 165. How do you maintain consistency across stores?
+
+Publish metadata after vector writes. Check for missing vectors and orphaned points because writes across both databases are not atomic.
