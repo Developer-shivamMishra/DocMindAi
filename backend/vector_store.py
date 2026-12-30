@@ -108,16 +108,16 @@ def search_documents(client:QdrantClient,question:str,ids:list[str],document_ids
 
     return results
 
-def initialize_store(client:QdrantClient)->list[str]:
-
+def ensure_collection(client:QdrantClient):
     if not client.collection_exists(COLLECTION):
         client.create_collection(
             collection_name=COLLECTION,
-            vectors_config = models.VectorParams(
-                size=768,
-                distance = models.Distance.COSINE
-            )
+            vectors_config=models.VectorParams(size=768,distance=models.Distance.COSINE)
         )
+
+def initialize_store(client:QdrantClient)->list[str]:
+
+    ensure_collection(client)
 
     ids = []
 

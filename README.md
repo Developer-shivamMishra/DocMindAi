@@ -58,10 +58,10 @@ Obsolete points remain on disk but the current ID filter excludes them. The igno
 
 ## Run the FastAPI server
 
-Prepare both PDFs above and exit the Qdrant CLI first. The local Qdrant directory supports one application process at a time. Start MongoDB and add these settings to `backend/.env` alongside the Gemini key. This example assumes a local development database. Use the connection string for your deployment if it requires credentials.
+Exit the CLI first because local Qdrant allows one process. For the local Docker instance, run `docker compose --env-file backend/.env up -d` from the project root. The following settings in `backend/.env` assume an existing unauthenticated development instance. Use an authenticated URI if you set MONGO_USER and MONGO_PASSWORD when initializing the volume. Keep secrets out of Git.
 
 ```dotenv
-MONGODB_URI=mongodb://127.0.0.1:27017/
+MONGODB_URI=mongodb://127.0.0.1:27019/
 MONGODB_DB=docmind_ai
 ```
 
@@ -71,12 +71,15 @@ From `backend` with the virtual environment active, run
 python -m uvicorn api:app --reload
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs) and select **POST /ask → Try it out**. The API has no authentication. Keep it local and use synthetic data.
+Open [Swagger UI](http://127.0.0.1:8000/docs). Keep this unauthenticated API local. All callers share the same documents.
+
+1. Use **POST /upload** with multipart field `file` once per sample PDF. The API accepts text PDFs up to 10 MiB and retains passages and metadata without saving the original file.
+2. Check **GET /documents** for IDs and page and chunk counts. Uploading identical bytes reuses the original record.
+3. Use **POST /ask** with the JSON below. Include a 64-character `document_id` alongside the question to restrict retrieval to one PDF.
 
 ```json
 {
-  "question": "Compare employee and contractor notice periods.",
-  "scope": "all"
+  "question": "Compare employee and contractor notice periods."
 }
 ```
 
@@ -96,14 +99,14 @@ A successful response includes both policies. Wording and citation order may var
 | --- | --- |
 | GET /health | 200 confirms the process responds. It does not test Gemini. |
 | GET /ready | 200 when MongoDB answers a ping. A PyMongo failure during the check returns 503. |
-| POST /ask with no scope | Searches both policies. Use `employee` or `contractor` to narrow retrieval. |
-| Invalid scope, extra field or question outside 3–1,000 characters after trimming | 422 before the handler calls the embedding service. |
+| POST /ask without document_id | Searches all uploaded documents. An empty selection returns 404. |
+| Malformed document ID, extra field or question outside 3–1,000 characters after trimming | 422 before the handler calls the embedding service. |
 | Insufficient evidence | 200 with a fallback answer and empty sources. |
 | Gemini server error during search or generation | 503 with a message in `detail`. |
 
 ### MongoDB connection and readiness
 
-[database.py](backend/database.py) creates a PyMongo client with a five-second server selection timeout. FastAPI pings MongoDB before indexing the PDFs. If that initial ping fails, startup stops and the clients close. After startup, [GET /ready](http://127.0.0.1:8000/ready) performs a fresh ping. In Swagger UI select **Try it out → Execute** and read **Server response**. The static example under **Responses** does not run the check.
+[database.py](backend/database.py) creates a PyMongo client with a five-second server selection timeout. FastAPI pings MongoDB before preparing the collection for uploads. If that initial ping fails, startup stops and the clients close. After startup, [GET /ready](http://127.0.0.1:8000/ready) performs a fresh ping. In Swagger UI select **Try it out → Execute** and read **Server response**. The static example under **Responses** does not run the check.
 
 | Python expression | Role |
 | --- | --- |
@@ -121,8 +124,8 @@ Selecting a database and pinging the server creates no application records. The 
 | Express concept | DocMind AI implementation |
 | --- | --- |
 | Server entry point | Uvicorn imports the `app` object from [api.py](backend/api.py). |
-| Connect before listening | Lifespan opens Qdrant and calls the same `initialize_store` as the CLI. Startup waits for indexing. |
-| `app.locals` | `app.state` holds a client and active chunk IDs for this process. Shutdown closes the client in `finally`. |
+| Connect before listening | Lifespan opens Qdrant and ensures the collection exists. Indexing runs during upload. |
+| `app.locals` | `app.state` holds database clients. MongoDB supplies active chunk IDs. Shutdown closes the clients in `finally`. |
 | Validated `req.body` | Pydantic parses JSON into `QuestionRequest`. The separate `Request` object provides HTTP and application context. |
 | Supplying a service to a handler | `Depends(get_store)` resolves the shared resources for each request. It does not re-index PDFs. |
 | `res.status(503).json(...)` | Raising `HTTPException` stops the route and produces an HTTP error response. |
