@@ -13,6 +13,11 @@ Use the questions to practice explaining a decision, the risk it addresses and h
 | [Application lifecycle and dependencies](#application-lifecycle-and-dependencies) | 125–136 |
 | [MongoDB and PyMongo](#mongodb-and-pymongo) | 137–150 |
 | [Dynamic PDF uploads](#dynamic-pdf-uploads) | 151–165 |
+| [React and FastAPI integration](#react-and-fastapi-integration) | 166–175 |
+| [Axios and retrieval scope](#axios-and-retrieval-scope) | 176–185 |
+| [PDF selection and upload states](#pdf-selection-and-upload-states) | 186–195 |
+| [Sidebar and document identity](#sidebar-and-document-identity) | 196–205 |
+| [Application state and async requests](#application-state-and-async-requests) | 206–215 |
 
 [Review the pipeline and a worked citation example](../README.md#how-an-answer-reaches-the-terminal)
 
@@ -727,3 +732,213 @@ Two requests could both miss a record and duplicate embedding work. The lock pro
 ### 165. How do you maintain consistency across stores?
 
 Publish metadata after vector writes. Check for missing vectors and orphaned points because writes across both databases are not atomic.
+
+## React and FastAPI integration
+
+### 166. How does React communicate with FastAPI?
+
+Axios calls relative API paths. Vite strips the /api prefix and forwards requests to FastAPI during development.
+
+### 167. What is CORS?
+
+Browsers use server response headers to decide whether scripts can read cross-origin responses. Scheme, hostname and port define an origin.
+
+### 168. How does a proxy differ from CORS?
+
+A proxy forwards a request on behalf of the browser. CORS governs whether the browser may expose a cross-origin response to JavaScript.
+
+### 169. Why use FormData for PDFs?
+
+Multipart encoding carries binary files and text fields together without first converting the PDF to Base64.
+
+### 170. Why validate in both layers?
+
+The browser gives quick feedback. The backend independently enforces constraints because callers can bypass the UI.
+
+### 171. Why separate API calls from components?
+
+A service centralizes URLs, timeouts and response handling so components can concentrate on user interactions.
+
+### 172. How do duplicate uploads stay out of the list?
+
+The backend reuses the content ID. React fetches the stored list again instead of blindly appending the upload result.
+
+### 173. How does selection affect retrieval?
+
+The selected ID limits eligible passages. A null ID allows retrieval across all indexed records.
+
+### 174. What happens when an upload times out?
+
+The browser stops waiting. The server may still finish, so check the list before retrying.
+
+### 175. How could a large upload report progress?
+
+Track file transfer separately from extraction and embedding. A job ID lets the browser request processing status.
+
+## Axios and retrieval scope
+
+### 176. What is a frontend service layer?
+
+It gives UI code operations such as getDocuments and askQuestion while keeping HTTP details behind those functions.
+
+### 177. Why create an Axios instance?
+
+An instance shares settings such as the base URL and timeout across requests without changing unrelated clients.
+
+### 178. Why does getDocuments return a nested property?
+
+The endpoint wraps its array in a documents field. Unwrapping it gives the sidebar an array it can map directly.
+
+### 179. How do JSON and multipart requests differ?
+
+A question fits into a JSON object. A multipart upload carries the PDF as a named binary part.
+
+### 180. Who sets the multipart boundary?
+
+The browser generates the boundary when serializing FormData. A manually supplied header can omit the matching delimiter.
+
+### 181. How do two sequential requests affect timeout handling?
+
+Each request has its own timeout. A successful upload followed by a slow list refresh can keep the spinner visible beyond one timeout interval.
+
+### 182. Why narrow search to one policy?
+
+A similar passage may describe a different group. Restricting the candidate set can prevent applying the wrong notice period.
+
+### 183. How do similarity and metadata interact?
+
+Metadata determines eligibility. Similarity ranks eligible passages by their relationship to the query.
+
+### 184. Does rendering chat history give the model memory?
+
+Only data included in the model request is available as conversation context. The current question endpoint receives no previous turns.
+
+### 185. Why separate upload and question requests?
+
+Indexing is reusable work. Asking a question uses the stored index and can have its own latency and error handling.
+
+## PDF selection and upload states
+
+### 186. Why isolate the upload component?
+
+A file picker can validate selection and emit a File without knowing how or where it will be stored.
+
+### 187. Where should shared upload state live?
+
+Keep it in the nearest ancestor that coordinates the upload and displays its outcome. Here that is App.
+
+### 188. How does a child report a selected file?
+
+It calls a function supplied by the parent and passes the browser File as the argument.
+
+### 189. What does useDropzone provide?
+
+It connects drag events and a file input to one selection flow and separates accepted files from rejections.
+
+### 190. Can a browser file filter enforce a server policy?
+
+A direct HTTP request bypasses it. The server must independently enforce size, format and parsing checks.
+
+### 191. What does a MIME type tell you?
+
+It declares the expected format. A PDF MIME label alone cannot prove the bytes form a readable PDF.
+
+### 192. Why check the accepted file array length?
+
+A rejected selection may leave the array empty. Checking first prevents calling the upload service with undefined.
+
+### 193. How does transfer differ from indexing?
+
+Transfer delivers bytes to the server. Indexing makes passages searchable and can continue after transfer completes.
+
+### 194. Why disable the picker during upload?
+
+It reduces accidental submissions in one tab. Backend deduplication still handles retries and other clients.
+
+### 195. How would you show reliable processing progress?
+
+Report completed chunks against the total after splitting. Until then show the current stage without inventing a percentage.
+
+## Sidebar and document identity
+
+### 196. Why lift selection into App?
+
+The sidebar changes selection while the header and future chat controls consume it. The parent keeps them synchronized.
+
+### 197. What is prop drilling?
+
+An intermediate component passes values or callbacks to a descendant. Sidebar forwards the upload callback to FileUpload.
+
+### 198. Why use document IDs as React keys?
+
+IDs remain stable when new uploads reorder the list. Index keys can associate an old component with a different document.
+
+### 199. What is derived state?
+
+A value calculated from existing data, such as documents.length, needs no independent update path.
+
+### 200. What does All documents mean?
+
+It sets the selected ID to null. The question service can then request retrieval across the indexed collection.
+
+### 201. Why does hiding a document in React fail to restrict retrieval?
+
+The backend determines the eligible records. A caller can send requests independently of visible UI controls.
+
+### 202. Why filter before choosing the top results?
+
+Global candidates can crowd out the best match within a chosen document. Apply constraints before selecting the final results.
+
+### 203. Does more chunking improve quality?
+
+Shorter passages can isolate details but separate rules from exceptions. Evaluate retrieval and answers on representative questions.
+
+### 204. Why store just the selected ID?
+
+Looking up the ID in the latest records prevents a stale copy of document metadata from surviving a refresh.
+
+### 205. Why separate selection from HTTP calls?
+
+Selecting a document is a local interaction. A question request can consume the selection later without making every click a network call.
+
+## Application state and async requests
+
+### 206. Why centralize shared state?
+
+The header, picker and sidebar must agree on the selected record and upload status. A shared parent can update them together.
+
+### 207. Why put an async function inside an effect?
+
+React expects cleanup or no return value from the effect. The inner function handles the promise separately.
+
+### 208. What is a fetch race?
+
+An older response can arrive last and overwrite newer data. Ignore stale responses or track the current request.
+
+### 209. How does ignoring a response differ from cancellation?
+
+An ignore flag prevents a state update. An abort signal can stop the client request, although the server may keep working.
+
+### 210. Why separate loading and uploading?
+
+The first load precedes rendering the sidebar. An upload only needs to disable the picker while the current list stays visible.
+
+### 211. Why refresh after upload?
+
+The listing provides complete metadata, database ordering and a single entry for an existing document.
+
+### 212. How do optimistic and pessimistic updates differ?
+
+Optimistic UI changes before confirmation and may require rollback. This app waits for successful indexing before selecting a new entry.
+
+### 213. Why might development show two initial requests?
+
+React Strict Mode can repeat effect setup and cleanup to reveal missing cleanup behavior. An ignore flag prevents stale state updates.
+
+### 214. How would you recover from an uncertain upload result?
+
+Refresh the document list, check for the expected record and retry the same bytes only if needed. A duplicate returns the existing ID.
+
+### 215. Why keep vectors on the backend?
+
+The sidebar needs metadata and chat needs answers and citations. Vector coordinates increase payload size without supporting either view.
