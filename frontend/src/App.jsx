@@ -3,6 +3,7 @@ import { getDocuments, uploadDocument, askQuestion } from "./services/api";
 import { LoaderCircle } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import ChatWindow from "./components/ChatWindow";
+import ThemeToggle from "./components/ThemeToggle";
 
 const App = () => {
   const [documents, setDocuments] = useState([]);
@@ -130,13 +131,13 @@ const App = () => {
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <LoaderCircle size={32} className="animate-spin text-indigo-600" />
+        <LoaderCircle size={32} className="animate-spin text-accent" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar
         documents={documents}
         selectedDocument={selectedDocument}
@@ -148,16 +149,18 @@ const App = () => {
       <main className="flex flex-1 flex-col min-w-0">
         {/* Header */}
 
-        <header className="border-b border-slate-200 bg-white px-6 py-5">
-          <h2 className="truncate font-semibold text-slate-800">
-            {activeDocument?.filename || "All documents"}
-          </h2>
-
-          <p className="mt-1 text-xs text-slate-400">
-            {activeDocument
-              ? "Searching selected document"
-              : "Searching across all documents"}
-          </p>
+        <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-6 py-5">
+          <div className="min-w-0">
+            <h2 className="truncate font-semibold">
+              {activeDocument?.filename || "All documents"}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {activeDocument
+                ? "Searching selected document"
+                : "Searching across all documents"}
+            </p>
+          </div>
+          <ThemeToggle />
         </header>
 
         {/* Error message */}
@@ -165,7 +168,7 @@ const App = () => {
         {error && (
           <div
             role="alert"
-            className="mx-6 mt-4 rounded-lg bg-red-50 p-4 text-sm text-red-600"
+            className="mx-6 mt-4 rounded-lg bg-danger-bg p-4 text-sm text-danger"
           >
             {error}
           </div>

@@ -30,8 +30,8 @@ const FileUpload=({onUpload,uploading})=>{
                 }
                 ${
                     isDragActive
-                        ? "border-indigo-500 bg-indigo-50"
-                        : "border-slate-300 hover:border-indigo-400"
+                        ? "border-indigo-500 bg-tint"
+                        : "border-outline hover:border-indigo-400"
                 }`}
             >
                 <input {...getInputProps()} />
@@ -39,12 +39,12 @@ const FileUpload=({onUpload,uploading})=>{
                 {uploading ? (
                     <LoaderCircle
                         size={28}
-                        className="mx-auto mb-3 animate-spin text-indigo-600"
+                        className="mx-auto mb-3 animate-spin text-accent"
                     />
                 ) : (
                     <UploadCloud
                         size={28}
-                        className="mx-auto mb-3 text-indigo-600"
+                        className="mx-auto mb-3 text-accent"
                     />
                 )}
 
@@ -56,7 +56,7 @@ const FileUpload=({onUpload,uploading})=>{
                         : "Upload PDF"}
                 </p>
 
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted">
                     Drag and drop or click · Max 10 MB
                 </p>
             </div>
@@ -64,7 +64,7 @@ const FileUpload=({onUpload,uploading})=>{
             {fileRejections.length > 0 && (
                 <p
                     role="alert"
-                    className="mt-2 text-xs text-red-600"
+                    className="mt-2 text-xs text-danger"
                 >
                     Please select one PDF up to 10 MB.
                 </p>
