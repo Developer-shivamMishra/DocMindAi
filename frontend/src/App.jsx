@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { getDocuments, uploadDocument } from "./services/api";
-import { LoaderCircle, MessageSquareText } from "lucide-react";
+import { getDocuments, uploadDocument, askQuestion } from "./services/api";
+import { LoaderCircle } from "lucide-react";
 import Sidebar from "./components/Sidebar";
+import ChatWindow from "./components/ChatWindow";
 
 const App = () => {
   const [documents, setDocuments] = useState([]);
@@ -13,6 +14,8 @@ const App = () => {
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [thinking, setThinking] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -24,7 +27,7 @@ const App = () => {
         if (!ignore) {
           setDocuments(data);
         }
-      } catch (error) {
+      } catch {
         if (!ignore) {
           setError("Unable to load documents");
         }
@@ -42,7 +45,16 @@ const App = () => {
     };
   }, []);
 
+  const handleDocumentSelect = (documentId) => {
+    if (thinking || documentId === selectedDocument) {
+      return;
+    }
+
+    setSelectedDocument(documentId);
+    setError("");
+  };
   const handleUpload = async (file) => {
+    if (thinking) return;
     try {
       setUploading(true);
       setError("");
@@ -51,7 +63,7 @@ const App = () => {
       const uploadDocuments = await getDocuments();
 
       setDocuments(uploadDocuments);
-      setSelectedDocument(result.document_id);
+      handleDocumentSelect(result.document_id);
     } catch (err) {
       const detail = err.response?.data?.detail;
 
@@ -63,9 +75,57 @@ const App = () => {
     }
   };
 
+  const handleSend = async (question) => {
+    if (thinking || uploading || documents.length === 0) {
+      return false;
+    }
+
+    const userMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: question,
+      documentId:selectedDocument
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setThinking(true);
+    setError("");
+
+    try {
+      const response = await askQuestion(question, selectedDocument);
+
+      const assistantMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: response.answer,
+        sources: response.sources || [],
+        documentId:selectedDocument
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+      return true
+    } catch(err) {
+      const detail = err.response?.data?.detail;
+
+      setError(
+        typeof detail === "string" ? detail : "Unable to generate an answer.",
+      );
+
+      setMessages((prev) => prev.filter((msg) => msg.id !== userMessage.id));
+
+      return false;
+    } finally {
+      setThinking(false);
+    }
+  };
+
   const activeDocument = documents.find(
     (doc) => doc.document_id === selectedDocument,
   );
+
+  const activeMessages = messages.filter(
+    (message)=> message.documentId ===  selectedDocument
+  )
 
   if (loading) {
     return (
@@ -80,7 +140,7 @@ const App = () => {
       <Sidebar
         documents={documents}
         selectedDocument={selectedDocument}
-        onSelect={setSelectedDocument}
+        onSelect={handleDocumentSelect}
         onUpload={handleUpload}
         uploading={uploading}
       />
@@ -111,23 +171,7 @@ const App = () => {
           </div>
         )}
 
-        {/* Chat placeholder */}
-
-        <div className="flex flex-1 flex-col items-center justify-center px-6">
-          <div className="mb-5 rounded-2xl bg-indigo-100 p-4">
-            <MessageSquareText size={36} className="text-indigo-600" />
-          </div>
-
-          <h2 className="text-3xl font-semibold text-slate-800">
-            Chat with your documents
-          </h2>
-
-          <p className="mt-3 text-center text-slate-500">
-            {documents.length === 0
-              ? "Upload a PDF to get started."
-              : "Select a document and ask a question."}
-          </p>
-        </div>
+        <ChatWindow messages={activeMessages} onSend={handleSend} thinking={thinking} disabled={documents.length === 0  || uploading}/>
       </main>
     </div>
   );

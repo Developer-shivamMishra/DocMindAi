@@ -18,6 +18,11 @@ Use the questions to practice explaining a decision, the risk it addresses and h
 | [PDF selection and upload states](#pdf-selection-and-upload-states) | 186–195 |
 | [Sidebar and document identity](#sidebar-and-document-identity) | 196–205 |
 | [Application state and async requests](#application-state-and-async-requests) | 206–215 |
+| [Chat input and validation](#chat-input-and-validation) | 216–225 |
+| [Message rendering and citations](#message-rendering-and-citations) | 226–235 |
+| [Conversation layout and latency](#conversation-layout-and-latency) | 236–245 |
+| [Chat state and error recovery](#chat-state-and-error-recovery) | 246–255 |
+| [Generation performance](#generation-performance) | 256–259 |
 
 [Review the pipeline and a worked citation example](../README.md#how-an-answer-reaches-the-terminal)
 
@@ -480,7 +485,7 @@ Inspect the exact evidence sent to the model. For a comparison question, a missi
 
 ### 106. How would you handle a temporary generation failure?
 
-Use a bounded retry policy with exponential backoff and jitter. DocMind AI allows four attempts including the first request. After a final server error the CLI displays the status and accepts another question. In a service, I would also track retry counts, elapsed time and final outcomes.
+Use a bounded retry policy with exponential backoff and jitter. DocMind AI allows two attempts including the first request. After a final server error the CLI displays the status and accepts another question. In a service, I would also track retry counts, elapsed time and final outcomes.
 
 ### 107. Should every API error trigger a retry?
 
@@ -495,7 +500,7 @@ No. The response code helps decide whether the same request could succeed later.
 
 ### 108. Why limit retries and add jitter?
 
-Each attempt adds latency and may consume quota. Repeated requests can worsen an outage. Exponential backoff increases the gap between attempts, while jitter spreads simultaneous clients across time. With three retries, the configured waits total roughly 14–17 seconds plus the time spent making requests.
+Each attempt adds latency and may consume quota. Repeated requests can worsen an outage. Exponential backoff increases the gap between attempts, while jitter spreads simultaneous clients across time. The generation client permits one retry with a delay of 1 to 1.5 seconds plus request time.
 
 ### 109. How does insufficient evidence differ from an unavailable model?
 
@@ -942,3 +947,189 @@ Refresh the document list, check for the expected record and retry the same byte
 ### 215. Why keep vectors on the backend?
 
 The sidebar needs metadata and chat needs answers and citations. Vector coordinates increase payload size without supporting either view.
+
+## Chat input and validation
+
+### 216. What is a controlled input?
+
+React state supplies the value. Each change updates that state, letting the component count characters and clear a successful submission.
+
+### 217. Why keep draft state in ChatInput?
+
+Only the input needs each keystroke. The parent receives a trimmed question on submission.
+
+### 218. How does an uncontrolled field differ?
+
+The DOM stores its current value. Code can read it through a ref or FormData when submitting.
+
+### 219. How do Enter and Shift+Enter coexist?
+
+Intercept plain Enter and request form submission. Leave Shift+Enter and active character composition to the browser.
+
+### 220. How do you reduce duplicate submissions?
+
+Disable submission during generation, check the same condition in the handler and ignore repeated key events. Other clients still require server-side controls.
+
+### 221. Why preserve failed questions?
+
+The user can retry without retyping. ChatInput clears the draft only when the parent confirms success.
+
+### 222. How do characters differ from tokens?
+
+The browser counts UTF-16 code units for the field. A model tokenizer splits text into vocabulary units whose lengths vary.
+
+### 223. Why does a question length limit fail to bound total model input?
+
+Instructions and retrieved text also consume context. Count the assembled request and reserve room for the answer.
+
+### 224. How does streaming change the client?
+
+A streaming client displays partial output as it arrives. This client waits for one complete JSON response with validated citation IDs.
+
+### 225. Why use one submission handler?
+
+Both the button and keyboard path run the same validation and success handling via the form.
+
+## Message rendering and citations
+
+### 226. Why reuse one message component?
+
+The role determines placement, styling and formatting while the surrounding layout stays consistent.
+
+### 227. What does a message role identify?
+
+It describes the speaker. The UI uses user and assistant to distinguish typed questions from generated responses.
+
+### 228. Why render Markdown?
+
+It makes lists and emphasis readable without requiring the model to generate page markup.
+
+### 229. Why treat model output as untrusted?
+
+Retrieved documents and prompts can influence the reply. Restrict how the browser renders it and verify references on the server.
+
+### 230. What risk comes with injecting generated HTML?
+
+Untrusted markup can trigger unwanted browser behavior. MessageBubble skips raw HTML, hides images and displays link text without navigation.
+
+### 231. What does a citation tell the reader?
+
+It names a document and page where the reader can check a claim.
+
+### 232. Why resolve evidence IDs on the server?
+
+The server can look up the original filename and page from the retrieved record and reject references outside the supplied evidence.
+
+### 233. Can a real citation accompany a wrong answer?
+
+Yes. A model could cite the employee policy while reporting the contractor duration. Compare the claim against the passage.
+
+### 234. How does groundedness differ from retrieval relevance?
+
+Relevance asks whether the retrieved text helps answer the question. Groundedness asks whether that text supports the claims actually generated.
+
+### 235. How could a source badge open a PDF?
+
+Retain original files, return stable document IDs and provide a controlled file endpoint. The viewer can navigate to the cited page.
+
+## Conversation layout and latency
+
+### 236. What is component composition?
+
+ChatWindow combines the transcript, loading indicator and question input while delegating individual messages to MessageBubble.
+
+### 237. When would you choose a ref over state?
+
+Use a ref for a scroll target that must survive renders. Use state for changes that should update the visible UI.
+
+### 238. How does chat auto-scroll work?
+
+An effect scrolls a marker at the end into view after messages or loading status change. A refinement is to suspend scrolling while the reader reviews earlier replies.
+
+### 239. Why generate message IDs only once?
+
+Stable keys preserve component identity across renders. Generating a fresh key during rendering forces remounts.
+
+### 240. Why use min-h-0 in a flex chat layout?
+
+It lets the message area shrink within the available height so the transcript scrolls and the input remains accessible.
+
+### 241. What affects perceived latency?
+
+Immediate display of the question and a pending indicator provide feedback. Measure elapsed request time separately to assess actual performance.
+
+### 242. What is time to first token?
+
+It measures the delay from starting a request to receiving the first generated token.
+
+### 243. How does total latency differ from time to first token?
+
+Total latency includes completion of all output. A buffered JSON client only sees the finished answer and cannot directly observe the first model token.
+
+### 244. Why can a follow-up like "the other one" fail?
+
+The UI displays earlier turns but the question endpoint receives only the current question and document selection. Conversational retrieval would need context to resolve references.
+
+### 245. How would you handle thousands of messages?
+
+Page older turns, virtualize long lists and preserve scroll position. Independently limit the context sent to the model.
+
+## Chat state and error recovery
+
+### 246. What is a stale closure?
+
+An async callback can retain a state snapshot from a previous render and overwrite newer changes.
+
+### 247. Why use functional state updates for messages?
+
+Each append receives the latest pending array. The response can be added without losing the question already displayed.
+
+### 248. What is optimistic rendering?
+
+The question appears immediately while the response is pending. This gives feedback before the server confirms the request.
+
+### 249. How does rollback work here?
+
+On failure the parent removes the pending user message by ID. The input retains the draft for another attempt.
+
+### 250. How do you separate conversations by document?
+
+Tag both turns with the selected ID and filter the transcript by that ID. Null represents All documents. Selection changes are blocked during generation.
+
+### 251. Why use different identifiers for files, chunks and messages?
+
+A digest detects identical files, deterministic point IDs allow safe re-indexing and random message IDs distinguish repeated questions.
+
+### 252. What is response mapping?
+
+The frontend converts the API answer into content, copies the sources and attaches a local message ID, role and document selection.
+
+### 253. How does insufficient evidence differ from an API failure in the UI?
+
+A successful fallback appears as an assistant message without citations. A failed request displays an error and preserves the question.
+
+### 254. How could chat persist after refresh?
+
+Store turns under a conversation ID with document references, roles, timestamps and citations. Restoring the transcript and sending context to the model are separate decisions.
+
+### 255. How does the whole application answer a comparison question?
+
+React sends the question to FastAPI. MongoDB identifies eligible chunks and Qdrant ranks them using the query vector. Gemini compares the passages. Python validates citation IDs and React renders the answer and sources.
+
+## Generation performance
+
+### 256. How do you diagnose slow answers?
+
+Check health and readiness first. Then time metadata lookup, query embedding, vector search and generation separately with a representative question.
+
+### 257. Does changing the generator require new document embeddings?
+
+The generator reads retrieved text. Existing vectors remain usable when the embedding model, its inputs and collection settings stay compatible.
+
+### 258. How should you choose a model for latency-sensitive tasks?
+
+Compare repeated runs across representative inputs. Track correctness, citation support, failure rate and latency percentiles alongside cost.
+
+### 259. Why bound retries?
+
+Retries add waiting time and can consume quota. The current generation client retries once for selected transient errors. A separate request deadline is needed to bound the overall wait.

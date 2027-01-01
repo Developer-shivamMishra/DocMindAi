@@ -1,6 +1,6 @@
 # DocMind AI
 
-DocMind AI answers questions about PDFs through FastAPI or an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
+DocMind AI answers questions about PDFs through a [React chat interface](frontend/README.md), FastAPI or an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
 
 [React upload interface](frontend/README.md) · [Engineering interview questions and answers](interview/README.md) · [RAG study notes](#how-an-answer-reaches-the-terminal) · [Troubleshooting](#diagnosing-an-answer)
 
@@ -144,7 +144,7 @@ Ask “How do employee and contractor notice periods differ?” and choose `all`
 | Split | [Chunker](backend/chunker.py) keeps each passage within one page. | Smaller passages narrow the search, but splitting a rule from its exception can change its meaning. |
 | Embed | [Embeddings](backend/embeddings.py) converts passages and questions into 768 numbers each using `gemini-embedding-2`. | Similar wording is optional. “Quitting” can match “resigning.” |
 | Retrieve | [Vector store](backend/vector_store.py) filters by current point IDs and selected policies, then ranks by cosine similarity. | A high score means a passage is close to the query. It can still concern the wrong policy. |
-| Generate | [Generation](backend/generation.py) sends the question and numbered passages to `gemini-3.5-flash`. | The model can compare the rules using the actual text. |
+| Generate | [Generation](backend/generation.py) sends the question and numbered passages to `gemini-3.1-flash-lite`. | The model can compare the rules using the actual text. |
 | Cite | Python checks the returned IDs and looks up each source and page. | The application controls which files can appear in the citations. |
 
 ### Three IDs with different lifetimes
@@ -178,7 +178,7 @@ The Pydantic `Answer` model defines the expected fields and types. Python checks
 | A supported question gets the fallback | Check for a blank answer, missing citations or an unknown evidence ID. These share the same fallback. |
 | Gemini reports 503 | The service reported temporary unavailability. The CLI prompts again after generation retries run out. |
 
-Generation allows four attempts in total for HTTP 500, 502, 503 and 504. The three waits start at 2, 4 and 8 seconds, each with up to one extra second of random delay. The cap is 15 seconds per wait. This policy applies to the generation client. The CLI catches server errors during generation only. Query embedding happens before that handler.
+Generation allows two attempts in total for HTTP 500, 502, 503 and 504. The retry adds a wait of 1 to 1.5 seconds plus request time. This policy applies to the generation client. The CLI catches server errors during generation only. Query embedding happens before that handler.
 
 Practice with [grounded answers](interview/README.md#grounded-answers-and-citations) and [API reliability](interview/README.md#api-reliability).
 
