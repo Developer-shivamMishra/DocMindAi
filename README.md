@@ -2,7 +2,7 @@
 
 DocMind AI answers questions about PDFs through FastAPI or an interactive Python prompt. Qdrant stores searchable passages across restarts. Gemini uses retrieved text to draft an answer, and Python resolves citations to filenames and page numbers. A separate NumPy demo shows the retrieved passages directly.
 
-[Engineering interview questions and answers](interview/README.md) · [RAG study notes](#how-an-answer-reaches-the-terminal) · [Troubleshooting](#diagnosing-an-answer)
+[React upload interface](frontend/README.md) · [Engineering interview questions and answers](interview/README.md) · [RAG study notes](#how-an-answer-reaches-the-terminal) · [Troubleshooting](#diagnosing-an-answer)
 
 ## Set up on Windows
 
