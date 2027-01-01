@@ -8,7 +8,13 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. Select a PDF or drop one onto the sidebar. The app selects the indexed document after refreshing the list. Choose **All documents** to clear the selection. The current interface supports uploads and selection. Use Swagger for questions until the chat controls are connected.
+Open the local URL Vite prints. Drop a PDF onto the sidebar and wait for indexing. Select a document or choose **All documents**. Enter sends a question and Shift+Enter adds a line. A successful answer clears the input. A failed request leaves the draft available for retry.
+
+## Check a cited answer
+
+Upload both sample policies from the project guide. Select **All documents** and ask “Who has a longer notice period and by how many days?” Expect 30 days for employees, 14 for contractors and a difference of 16 days. Check page 1 of both cited files. Select the employee PDF alone and ask who invented the telephone. Expect an insufficient-evidence response with no sources.
+
+React keeps separate message lists for each PDF and for All documents by filtering the messages in memory. Switching back restores previous messages. Reloading the page clears history. The server receives only the current question and document ID, so follow-ups should name the group and policy explicitly. Source badges show filenames and pages. The original PDF is not retained for viewing.
 
 ## How the sidebar gets its data
 

@@ -66,17 +66,17 @@ def generate_answer(question:str,results:list[dict]) -> dict:
     api_key=api_key,
     http_options=types.HttpOptions(
         retry_options=types.HttpRetryOptions(
-            attempts=4,
-            initial_delay=2,
-            max_delay=15,
+            attempts=2,
+            initial_delay=1,
+            max_delay=3,
             exp_base=2,
-            jitter=1,
+            jitter=0.5,
             http_status_codes=[500, 502, 503, 504]
         )
     )
 ) as client:
         response= client.models.generate_content(
-            model = "gemini-3.5-flash",
+            model = "gemini-3.1-flash-lite",
             contents=json.dumps({
                 "question":question,
                 "evidence":context
