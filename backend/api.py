@@ -1,4 +1,4 @@
-from typing import Literal
+from secrets import compare_digest
 from datetime import datetime, timezone
 
 import os
@@ -9,44 +9,21 @@ from database import create_mongo_client, get_database
 from fastapi import FastAPI,Request,Depends,HTTPException,UploadFile,File
 from pydantic import BaseModel,ConfigDict,Field
 from contextlib import asynccontextmanager
-from  qdrant_client import QdrantClient
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from google.genai import errors
-from vector_store import (BASE,ensure_collection,DOCUMENTS,initialize_store,search_documents)
+from atlas_store import search_documents
 from document_service import process_document
 from generation import generate_answer
 
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
-    print("Initializing Qdrant....")
-    client  = QdrantClient(path=str(BASE /".qdrant"))
-    mongo_client=None
-
-    try:
-        print("Connecting to database...")
-
-        mongo_client = create_mongo_client()
-        db_name=os.getenv("MONGODB_DB")
-
-        if not db_name:
-            raise RuntimeError("database is  missing")
-
-        app.state.mongo_client =mongo_client
-        app.state.db = mongo_client[db_name]
-        print(f"MongoDb connected:{db_name}")
-
-        ensure_collection(client)
-        app.state.qdrant =client
-        print("Qdrant collection ready")
-
+    if os.getenv("RENDER") and not os.getenv("DOCMIND_ACCESS_KEY"):
+        raise RuntimeError("DOCMIND_ACCESS_KEY is required on Render")
+    with create_mongo_client() as mongo_client:
+        app.state.db = mongo_client[os.environ["MONGODB_DB"]]
         yield
-
-    finally:
-        if mongo_client is not None:
-            mongo_client.close()
-            print("MongoDb connection closed")
-        client.close()
-        print("Qdrant connection closed")
 
 
 app = FastAPI(
@@ -55,6 +32,26 @@ app = FastAPI(
     version="1.0.0",
     lifespan = lifespan
 )
+
+@app.middleware("http")
+async def require_access(request: Request, call_next):
+    key = os.getenv("DOCMIND_ACCESS_KEY")
+    if key and request.url.path not in {"/health", "/ready"}:
+        token = request.headers.get("authorization", "")
+        if not compare_digest(token.encode(), f"Bearer {key}".encode()):
+            return JSONResponse({"detail": "Invalid access key"}, status_code=401)
+    return await call_next(request)
+
+
+origin = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if origin:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
 
 class QuestionRequest(BaseModel):
 
@@ -72,11 +69,6 @@ class QuestionRequest(BaseModel):
         default=None,
         pattern=r"^[a-f0-9]{64}$"
     )
-
-
-def get_store(request:Request)->QdrantClient:
-
-    return request.app.state.qdrant
 
 
 @app.get("/health")
@@ -104,14 +96,13 @@ def readiness_check(
 
 
 @app.post("/upload")
-def uploa_document(
+def upload_document(
     file:UploadFile= File(...),
     db:Database =Depends(get_database),
-    client:QdrantClient = Depends(get_store)
 ):
     try:
         return process_document(
-            file,db,client
+            file,db
         )
     except errors.ServerError as error:
         raise HTTPException(
@@ -197,7 +188,6 @@ def get_recent_history(db:Database,document_id:str | None,limit:int = 5) -> list
 def ask_question(
     request: QuestionRequest,
     db: Database = Depends(get_database),
-    client: QdrantClient = Depends(get_store)
 ):
     query = {}
 
@@ -241,7 +231,7 @@ def ask_question(
                 f"current question: {request.question}"
             )
         results  =  search_documents(
-            client,
+            db,
             search_query,
             ids,
             selected,k=3
