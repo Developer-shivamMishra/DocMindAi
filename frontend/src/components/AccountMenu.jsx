@@ -26,9 +26,14 @@ export default function AccountMenu({ busy }) {
 
   if (username) {
     return (
-      <button disabled={busy} className={button} title={username} onClick={signOut}>
-        Sign out
-      </button>
+      <>
+        <span className="max-w-28 truncate text-sm font-medium text-ink lg:max-w-48" title={username}>
+          {username}
+        </span>
+        <button disabled={busy} className={button + " shrink-0"} onClick={signOut}>
+          Sign out
+        </button>
+      </>
     );
   }
 
