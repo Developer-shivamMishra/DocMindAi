@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { getDocuments, uploadDocument, askQuestion } from "./services/api";
+import {
+  getDocuments,
+  uploadDocument,
+  askQuestion,
+  getMessages,
+} from "./services/api";
 import { LoaderCircle } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import ChatWindow from "./components/ChatWindow";
@@ -23,15 +28,28 @@ const App = () => {
 
     const loadDocuments = async () => {
       try {
-        const data = await getDocuments();
+        const [documentData, messageData] = await Promise.all([
+          getDocuments(),
+          getMessages(),
+        ]);
 
         if (!ignore) {
-          setDocuments(data);
+          setDocuments(documentData);
+
+          setMessages(messageData);
+
+          const savedDocument = localStorage.getItem("selectedDocument");
+
+          const documentExists = documentData.some(
+            (doc) => doc.document_id === savedDocument,
+          );
+
+          if (documentExists) {
+            setSelectedDocument(savedDocument);
+          }
         }
       } catch {
-        if (!ignore) {
-          setError("Unable to load documents");
-        }
+        if (!ignore) setError("Unable to load documents or chat history.");
       } finally {
         if (!ignore) {
           setLoading(false);
@@ -52,8 +70,15 @@ const App = () => {
     }
 
     setSelectedDocument(documentId);
+
+    if (documentId) {
+      localStorage.setItem("selectedDocument", documentId);
+    } else {
+      localStorage.removeItem("selectedDocument");
+    }
     setError("");
   };
+
   const handleUpload = async (file) => {
     if (thinking) return;
     try {
@@ -85,7 +110,7 @@ const App = () => {
       id: crypto.randomUUID(),
       role: "user",
       content: question,
-      documentId:selectedDocument
+      documentId: selectedDocument,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -100,12 +125,12 @@ const App = () => {
         role: "assistant",
         content: response.answer,
         sources: response.sources || [],
-        documentId:selectedDocument
+        documentId: selectedDocument,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-      return true
-    } catch(err) {
+      return true;
+    } catch (err) {
       const detail = err.response?.data?.detail;
 
       setError(
@@ -125,8 +150,8 @@ const App = () => {
   );
 
   const activeMessages = messages.filter(
-    (message)=> message.documentId ===  selectedDocument
-  )
+    (message) => message.documentId === selectedDocument,
+  );
 
   if (loading) {
     return (
@@ -174,7 +199,12 @@ const App = () => {
           </div>
         )}
 
-        <ChatWindow messages={activeMessages} onSend={handleSend} thinking={thinking} disabled={documents.length === 0  || uploading}/>
+        <ChatWindow
+          messages={activeMessages}
+          onSend={handleSend}
+          thinking={thinking}
+          disabled={documents.length === 0 || uploading}
+        />
       </main>
     </div>
   );

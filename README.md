@@ -71,7 +71,7 @@ From `backend` with the virtual environment active, run
 python -m uvicorn api:app --reload
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs). Keep this unauthenticated API local. All callers share the same documents.
+Open [Swagger UI](http://127.0.0.1:8000/docs). Keep this unauthenticated API local. All callers share the same documents and chat history.
 
 1. Use **POST /upload** with multipart field `file` once per sample PDF. The API accepts text PDFs up to 10 MiB and retains passages and metadata without saving the original file.
 2. Check **GET /documents** for IDs and page and chunk counts. Uploading identical bytes reuses the original record.
@@ -100,6 +100,7 @@ A successful response includes both policies. Wording and citation order may var
 | GET /health | 200 confirms the process responds. It does not test Gemini. |
 | GET /ready | 200 when MongoDB answers a ping. A PyMongo failure during the check returns 503. |
 | POST /ask without document_id | Searches all uploaded documents. An empty selection returns 404. |
+| GET /messages | Returns saved questions and answers in chronological order with document IDs and citations. |
 | Malformed document ID, extra field or question outside 3–1,000 characters after trimming | 422 before the handler calls the embedding service. |
 | Insufficient evidence | 200 with a fallback answer and empty sources. |
 | Gemini server error during search or generation | 503 with a message in `detail`. |

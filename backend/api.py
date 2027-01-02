@@ -1,4 +1,5 @@
 from typing import Literal
+from datetime import datetime, timezone
 
 import os
 
@@ -144,6 +145,54 @@ def list_documents(db:Database = Depends(get_database)):
             ]
         }
 
+
+@app.get("/messages")
+def get_messages(db:Database = Depends(get_database)):
+
+    conversations = db.messages.find({}).sort([
+        ("created_at",1),
+        ("_id",1)
+    ])
+    messages =[]
+
+    for chat in conversations:
+
+        messages.append({
+            "id":str(chat["_id"]) + "-user",
+            "role":"user",
+            "content":chat["question"],
+            "documentId":chat["document_id"]
+        })
+
+        messages.append({
+            "id": str(chat["_id"]) + "-assistant",
+            "role": "assistant",
+            "content": chat["answer"],
+            "sources": chat["sources"],
+            "documentId": chat["document_id"]
+        })
+
+    return {"messages": messages}
+
+def get_recent_history(db:Database,document_id:str | None,limit:int = 5) -> list[dict]:
+
+    conversations = list(
+        db.messages.find(
+            {"document_id": document_id},
+            {
+                "_id": 0,
+                "question": 1,
+                "answer": 1
+            }
+        )
+        .sort([("created_at", -1), ("_id", -1)])
+        .limit(limit)
+    )
+
+    conversations.reverse()
+    return conversations
+
+
 @app.post("/ask")
 def ask_question(
     request: QuestionRequest,
@@ -180,18 +229,44 @@ def ask_question(
     ]
 
     try:
+        history = get_recent_history(db,request.document_id)
+
+        search_query =request.question
+
+        if history:
+            previous_question = history[-1]["question"]
+
+            search_query =(
+                f"Previous question: {previous_question}\n"
+                f"current question: {request.question}"
+            )
         results  =  search_documents(
             client,
-            request.question,
+            search_query,
             ids,
             selected,k=3
         )
         if not results:
-            return {
-                "answer":"No relevant evidence found",
+            response = {
+                "answer": "I couldn't find relevant information in the document",
                 "sources":[]
             }
-        response = generate_answer(request.question,results)
+        else:
+            response = generate_answer(
+                question = request.question,
+                results = results,
+                history = history
+            )
+
+        chat_record = {
+            "document_id": request.document_id,
+            "question": request.question,
+            "answer": response["answer"],
+            "sources": response["sources"],
+            "created_at": datetime.now(timezone.utc)
+        }
+
+        db.messages.insert_one(chat_record)
 
         return response
 
@@ -199,4 +274,10 @@ def ask_question(
         raise HTTPException(
             status_code=503,
             detail="Ai server temporarily unavailable."
+        ) from error
+
+    except PyMongoError as error:
+       raise HTTPException(
+            status_code=503,
+            detail="Unable to load or save chat history."
         ) from error
