@@ -72,9 +72,9 @@ From `backend` with the virtual environment active, run
 python -m uvicorn api:app --reload
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs) locally with the optional access key unset. The Atlas collection `chunks` needs a vector index named `vector_index1` on `embedding` (768 dimensions, cosine) and filter fields `document_id` and `_id`.
+Open [Swagger UI](http://127.0.0.1:8000/docs) locally for the API schema. The Atlas collection `chunks` needs a vector index named `vector_index1` on `embedding` (768 dimensions, cosine) and filter fields `document_id` and `_id`.
 
-The Render Blueprint in `render.yaml` uses `backend/requirements-render.txt`. Supply the Atlas URI, Gemini key and `FRONTEND_URL` (exact Vercel origin). Allow the service outbound IPs in Atlas. Render generates `DOCMIND_ACCESS_KEY` for the single shared workspace. Enter it in the app when prompted. Anyone with this key can see all documents and chats. For a manual Render service, set a strong random key yourself.
+The Render Blueprint in `render.yaml` uses `backend/requirements-render.txt`. Supply the Atlas URI, Gemini key and `FRONTEND_URL` (exact Vercel origin). Allow the service outbound IPs in Atlas. Visitors start in a guest workspace tied to the browser tab. Sign in or register for a separate, persistent account. Guest uploads and old shared records remain separate. API clients send an Authorization header with Guest and a random 64-character lowercase hexadecimal secret, or Bearer and the token from /auth/login. Sessions expire after seven days. Closing a guest tab loses access without deleting stored data.
 
 1. Use **POST /upload** with multipart field `file` once per sample PDF. The API accepts text PDFs up to 10 MiB and retains passages and metadata without saving the original file.
 2. Check **GET /documents** for IDs and page and chunk counts. Uploading identical bytes reuses the original record.

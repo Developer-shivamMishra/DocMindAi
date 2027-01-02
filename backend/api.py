@@ -1,4 +1,4 @@
-from secrets import compare_digest
+from auth import router, owner_id, limit
 from datetime import datetime, timezone
 
 import os
@@ -11,6 +11,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from google.genai import errors
 from atlas_store import search_documents
 from document_service import process_document
@@ -19,8 +20,6 @@ from generation import generate_answer
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
-    if os.getenv("RENDER") and not os.getenv("DOCMIND_ACCESS_KEY"):
-        raise RuntimeError("DOCMIND_ACCESS_KEY is required on Render")
     with create_mongo_client() as mongo_client:
         app.state.db = mongo_client[os.environ["MONGODB_DB"]]
         yield
@@ -33,14 +32,22 @@ app = FastAPI(
     lifespan = lifespan
 )
 
+app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/auth/"):
+        return JSONResponse({"detail": "Check your username and password length."}, status_code=422)
+    from fastapi.exception_handlers import request_validation_exception_handler
+    return await request_validation_exception_handler(request, exc)
+
+
 @app.middleware("http")
-async def require_access(request: Request, call_next):
-    key = os.getenv("DOCMIND_ACCESS_KEY")
-    if key and request.url.path not in {"/health", "/ready"}:
-        token = request.headers.get("authorization", "")
-        if not compare_digest(token.encode(), f"Bearer {key}".encode()):
-            return JSONResponse({"detail": "Invalid access key"}, status_code=401)
-    return await call_next(request)
+async def private_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 origin = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
@@ -99,10 +106,13 @@ def readiness_check(
 def upload_document(
     file:UploadFile= File(...),
     db:Database =Depends(get_database),
+    owner: str = Depends(owner_id),
 ):
+    limit("uploads", 15)
+    limit(("upload", owner), 5)
     try:
         return process_document(
-            file,db
+            file, db, owner
         )
     except errors.ServerError as error:
         raise HTTPException(
@@ -118,9 +128,9 @@ def upload_document(
 
 
 @app.get("/documents")
-def list_documents(db:Database = Depends(get_database)):
+def list_documents(db:Database = Depends(get_database), owner: str = Depends(owner_id)):
     documents = db.documents.find(
-        {},{"chunk_ids": 0}).sort("created_at",-1)
+        {"owner": owner},{"chunk_ids": 0}).sort("created_at",-1)
 
     return {
         "documents": [
@@ -138,9 +148,9 @@ def list_documents(db:Database = Depends(get_database)):
 
 
 @app.get("/messages")
-def get_messages(db:Database = Depends(get_database)):
+def get_messages(db:Database = Depends(get_database), owner: str = Depends(owner_id)):
 
-    conversations = db.messages.find({}).sort([
+    conversations = db.messages.find({"owner": owner}).sort([
         ("created_at",1),
         ("_id",1)
     ])
@@ -165,11 +175,11 @@ def get_messages(db:Database = Depends(get_database)):
 
     return {"messages": messages}
 
-def get_recent_history(db:Database,document_id:str | None,limit:int = 5) -> list[dict]:
+def get_recent_history(db:Database,document_id:str | None,owner:str,limit:int = 5) -> list[dict]:
 
     conversations = list(
         db.messages.find(
-            {"document_id": document_id},
+            {"document_id": document_id, "owner": owner},
             {
                 "_id": 0,
                 "question": 1,
@@ -188,8 +198,11 @@ def get_recent_history(db:Database,document_id:str | None,limit:int = 5) -> list
 def ask_question(
     request: QuestionRequest,
     db: Database = Depends(get_database),
+    owner: str = Depends(owner_id),
 ):
-    query = {}
+    limit("questions", 60)
+    limit(("ask", owner), 15)
+    query = {"owner": owner}
 
     if request.document_id:
         query["_id"] = request.document_id
@@ -219,7 +232,7 @@ def ask_question(
     ]
 
     try:
-        history = get_recent_history(db,request.document_id)
+        history = get_recent_history(db,request.document_id,owner)
 
         search_query =request.question
 
@@ -249,6 +262,7 @@ def ask_question(
             )
 
         chat_record = {
+            "owner": owner,
             "document_id": request.document_id,
             "question": request.question,
             "answer": response["answer"],

@@ -19,6 +19,7 @@ upload_lock = Lock()
 def process_document(
         file:UploadFile,
         db:Database,
+        owner: str,
 )->dict:
 
     filename =  Path(file.filename or "").name
@@ -49,11 +50,11 @@ def process_document(
             detail="Invalid PDF file"
         )
 
-    document_id= sha256(content).hexdigest()
+    document_id = sha256(owner.encode() + b"\0" + content).hexdigest()
 
     with upload_lock:
         existing = db.documents.find_one({
-            "_id":document_id
+            "_id":document_id, "owner": owner
         })
         if existing:
             return{
@@ -74,6 +75,8 @@ def process_document(
             ) from error
 
         chunks = chunk_pages(pages)
+        if len(chunks) > 50:
+            raise HTTPException(413, "Please use a shorter PDF for the public demo (50 chunks maximum).")
 
         if not chunks:
             raise HTTPException(
@@ -88,6 +91,7 @@ def process_document(
         )
 
         document = {
+            "owner": owner,
             "_id":document_id,
             "filename":filename,
             "page_count":len(pages),

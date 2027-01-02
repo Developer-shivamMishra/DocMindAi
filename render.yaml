@@ -16,7 +16,5 @@ services:
         value: docmind_ai
       - key: GEMINI_API_KEY
         sync: false
-      - key: DOCMIND_ACCESS_KEY
-        generateValue: true
       - key: FRONTEND_URL
         sync: false

@@ -1,3 +1,4 @@
+import AccountMenu from "./components/AccountMenu";
 import { useEffect, useState } from "react";
 import {
   getDocuments,
@@ -22,10 +23,10 @@ const App = () => {
   const [error, setError] = useState("");
   const [messages, setMessages] = useState([]);
   const [thinking, setThinking] = useState(false);
-  const [locked, setLocked] = useState(false);
+
 
   useEffect(() => {
-    if (locked) return;
+
     let ignore = false;
 
     const loadDocuments = async () => {
@@ -40,7 +41,7 @@ const App = () => {
 
           setMessages(messageData);
 
-          const savedDocument = localStorage.getItem("selectedDocument");
+          const savedDocument = sessionStorage.getItem("selectedDocument");
 
           const documentExists = documentData.some(
             (doc) => doc.document_id === savedDocument,
@@ -50,16 +51,8 @@ const App = () => {
             setSelectedDocument(savedDocument);
           }
         }
-      } catch (err) {
-        if (ignore) return;
-        if (err.response?.status === 401) {
-          const triedKey = sessionStorage.getItem("docmind-access");
-          sessionStorage.removeItem("docmind-access");
-          setError(triedKey ? "Invalid access key. Try again." : "");
-          setLocked(true);
-        } else {
-          setError("Unable to load documents or chat history.");
-        }
+      } catch {
+        if (!ignore) setError("Unable to load documents or chat history. Please refresh.");
       } finally {
         if (!ignore) {
           setLoading(false);
@@ -72,7 +65,7 @@ const App = () => {
     return () => {
       ignore = true;
     };
-  }, [locked]);
+  }, []);
 
   const handleDocumentSelect = (documentId) => {
     if (thinking || documentId === selectedDocument) {
@@ -82,9 +75,9 @@ const App = () => {
     setSelectedDocument(documentId);
 
     if (documentId) {
-      localStorage.setItem("selectedDocument", documentId);
+      sessionStorage.setItem("selectedDocument", documentId);
     } else {
-      localStorage.removeItem("selectedDocument");
+      sessionStorage.removeItem("selectedDocument");
     }
     setError("");
   };
@@ -163,30 +156,6 @@ const App = () => {
     (message) => message.documentId === selectedDocument,
   );
 
-  if (locked) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas p-6">
-        <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-surface p-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const key = event.currentTarget.elements.accessKeyInput.value.trim();
-            if (!key) return;
-            sessionStorage.setItem("docmind-access", key);
-            setError("");
-            setLoading(true);
-            setLocked(false);
-          }}>
-          <h1 className="text-xl font-semibold">DocMind AI</h1>
-          <label className="block" htmlFor="accessKeyInput">Workspace access key</label>
-          <input className="w-full rounded-lg border border-line p-3" id="accessKeyInput"
-            name="accessKeyInput" type="password" autoComplete="current-password" required />
-          {error && <p role="alert" className="text-danger">{error}</p>}
-          <button className="w-full rounded-lg bg-accent p-3 text-canvas">Open workspace</button>
-        </form>
-      </main>
-    );
-  }
-
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -219,7 +188,10 @@ const App = () => {
                 : "Searching across all documents"}
             </p>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <AccountMenu busy={thinking || uploading} />
+          </div>
         </header>
 
         {/* Error message */}
