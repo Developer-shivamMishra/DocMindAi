@@ -5,6 +5,7 @@ import {
   uploadDocument,
   askQuestion,
   getMessages,
+  username,
 } from "./services/api";
 import { LoaderCircle } from "lucide-react";
 import Sidebar from "./components/Sidebar";
@@ -18,7 +19,7 @@ const App = () => {
 
   const [uploading, setUploading] = useState(false);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(username));
 
   const [error, setError] = useState("");
   const [messages, setMessages] = useState([]);
@@ -26,7 +27,7 @@ const App = () => {
 
 
   useEffect(() => {
-
+    if (!username) return;
     let ignore = false;
 
     const loadDocuments = async () => {
@@ -74,7 +75,7 @@ const App = () => {
 
     setSelectedDocument(documentId);
 
-    if (documentId) {
+    if (username && documentId) {
       sessionStorage.setItem("selectedDocument", documentId);
     } else {
       sessionStorage.removeItem("selectedDocument");
@@ -183,7 +184,9 @@ const App = () => {
               {activeDocument?.filename || "All documents"}
             </h2>
             <p className="mt-1 text-xs text-muted">
-              {activeDocument
+              {!username
+                ? "Guest · Refresh clears PDFs and chats. Sign in before uploading to save them."
+                : activeDocument
                 ? "Searching selected document"
                 : "Searching across all documents"}
             </p>

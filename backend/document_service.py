@@ -11,6 +11,7 @@ from pymongo.database import Database
 from pdf_loader import load_pdf
 from chunker import chunk_pages
 from atlas_store import ingest
+from guest_store import workspace
 
 MAX_FILE_SIZE= 10*1024*1024
 
@@ -53,7 +54,8 @@ def process_document(
     document_id = sha256(owner.encode() + b"\0" + content).hexdigest()
 
     with upload_lock:
-        existing = db.documents.find_one({
+        guest = workspace(owner)
+        existing = guest.documents.get(document_id) if guest else db.documents.find_one({
             "_id":document_id, "owner": owner
         })
         if existing:
@@ -84,24 +86,21 @@ def process_document(
                 detail="No extractable text.OCR may be required"
             )
 
-        chunk_ids = ingest(
-            db,
-            document_id,
-            chunks
-        )
-
         document = {
             "owner": owner,
             "_id":document_id,
             "filename":filename,
             "page_count":len(pages),
             "chunk_count":len(chunks),
-            "chunk_ids":chunk_ids,
             "file_size":len(content),
             "created_at": datetime.now(timezone.utc)
         }
 
-        db.documents.insert_one(document)
+        if guest:
+            workspace(owner, create=True).add(document, chunks)
+        else:
+            document["chunk_ids"] = ingest(db, document_id, chunks)
+            db.documents.insert_one(document)
 
         return {
             "message": "Document indexed successfully",

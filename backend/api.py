@@ -1,4 +1,6 @@
+import asyncio
 from auth import router, owner_id, limit
+from guest_store import cleanup_guests, workspace
 from datetime import datetime, timezone
 
 import os
@@ -22,7 +24,12 @@ from generation import generate_answer
 async def lifespan(app:FastAPI):
     with create_mongo_client() as mongo_client:
         app.state.db = mongo_client[os.environ["MONGODB_DB"]]
-        yield
+        async with asyncio.TaskGroup() as tasks:
+            cleanup = tasks.create_task(cleanup_guests())
+            try:
+                yield
+            finally:
+                cleanup.cancel()
 
 
 app = FastAPI(
@@ -129,8 +136,12 @@ def upload_document(
 
 @app.get("/documents")
 def list_documents(db:Database = Depends(get_database), owner: str = Depends(owner_id)):
-    documents = db.documents.find(
-        {"owner": owner},{"chunk_ids": 0}).sort("created_at",-1)
+    guest = workspace(owner)
+    if guest:
+        documents = list(guest.documents.values())[::-1]
+    else:
+        documents = db.documents.find(
+            {"owner": owner},{"chunk_ids": 0}).sort("created_at",-1)
 
     return {
         "documents": [
@@ -149,6 +160,8 @@ def list_documents(db:Database = Depends(get_database), owner: str = Depends(own
 
 @app.get("/messages")
 def get_messages(db:Database = Depends(get_database), owner: str = Depends(owner_id)):
+    if owner.startswith("guest:"):
+        return {"messages": []}
 
     conversations = db.messages.find({"owner": owner}).sort([
         ("created_at",1),
@@ -207,12 +220,14 @@ def ask_question(
     if request.document_id:
         query["_id"] = request.document_id
 
-    documents = list(
-        db.documents.find(
-            query,
-            {"_id": 1, "chunk_ids": 1}
-        )
-    )
+    guest = workspace(owner)
+    if guest:
+        documents = [doc for doc in list(guest.documents.values())
+                     if not request.document_id or doc["_id"] == request.document_id]
+        if not documents:
+            raise HTTPException(404, "Guest document unavailable. Please upload it again.")
+    else:
+        documents = list(db.documents.find(query, {"_id": 1, "chunk_ids": 1}))
 
     if not documents:
         raise HTTPException(
@@ -225,14 +240,14 @@ def ask_question(
         for doc in documents
     ]
 
-    ids = [
-        chunk_id
-        for doc in documents
-        for chunk_id in doc["chunk_ids"]
-    ]
-
     try:
-        history = get_recent_history(db,request.document_id,owner)
+        if guest:
+            history = [
+                {"question": q, "answer": a} for scope, q, a in list(guest.history)
+                if scope == request.document_id
+            ][-5:]
+        else:
+            history = get_recent_history(db,request.document_id,owner)
 
         search_query =request.question
 
@@ -243,12 +258,11 @@ def ask_question(
                 f"Previous question: {previous_question}\n"
                 f"current question: {request.question}"
             )
-        results  =  search_documents(
-            db,
-            search_query,
-            ids,
-            selected,k=3
-        )
+        if guest:
+            results = guest.search(search_query, selected)
+        else:
+            ids = [chunk_id for doc in documents for chunk_id in doc["chunk_ids"]]
+            results = search_documents(db, search_query, ids, selected, k=3)
         if not results:
             response = {
                 "answer": "I couldn't find relevant information in the document",
@@ -260,6 +274,10 @@ def ask_question(
                 results = results,
                 history = history
             )
+
+        if guest:
+            guest.history.append((request.document_id, request.question, response["answer"]))
+            return response
 
         chat_record = {
             "owner": owner,

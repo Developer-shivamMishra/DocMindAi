@@ -5,18 +5,13 @@ const api = axios.create({
     timeout:120000
 })
 
-sessionStorage.removeItem("docmind-access")
+sessionStorage.removeItem("docmind-guest")
 const account = JSON.parse(sessionStorage.getItem("docmind-account") || "null")
 export const username = account?.username
 
 function guestToken() {
-    let token = sessionStorage.getItem("docmind-guest")
-    if (!token) {
-        const bytes = crypto.getRandomValues(new Uint8Array(32))
-        token = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
-        sessionStorage.setItem("docmind-guest", token)
-    }
-    return token
+    const bytes = crypto.getRandomValues(new Uint8Array(32))
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
 }
 
 api.defaults.headers.common.Authorization = account

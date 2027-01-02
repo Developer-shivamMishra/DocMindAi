@@ -51,7 +51,7 @@ export default function AccountMenu({ busy }) {
               <X size={20} />
             </button>
           </div>
-          <p className="text-sm text-secondary">Your account has its own PDFs and chats. Guest activity stays separate.</p>
+          <p className="text-sm text-secondary">Sign in to save future PDFs and chats. Your current guest session will be cleared.</p>
           <label className="block text-sm">Username
             <input className="mt-1 w-full rounded-lg border border-line bg-canvas p-3"
               name="username" autoComplete="username" required pattern="[a-zA-Z0-9_\-]{3,32}"
