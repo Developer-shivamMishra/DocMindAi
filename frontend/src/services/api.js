@@ -11,6 +11,11 @@ export const getDocuments= async () => {
     return response.data.documents;
 }
 
+export const getMessages = async () => {
+    const response = await api.get("/messages")
+    return response.data.messages;
+}
+
 export const uploadDocument  = async (file) => {
     const formData = new FormData()
 

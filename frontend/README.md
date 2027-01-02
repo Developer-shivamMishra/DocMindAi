@@ -14,7 +14,9 @@ Open the local URL Vite prints. Drop a PDF onto the sidebar and wait for indexin
 
 Upload both sample policies from the project guide. Select **All documents** and ask “Who has a longer notice period and by how many days?” Expect 30 days for employees, 14 for contractors and a difference of 16 days. Check page 1 of both cited files. Select the employee PDF alone and ask who invented the telephone. Expect an insufficient-evidence response with no sources.
 
-React keeps separate message lists for each PDF and for All documents by filtering the messages in memory. Switching back restores previous messages. Reloading the page clears history. The server receives only the current question and document ID, so follow-ups should name the group and policy explicitly. Source badges show filenames and pages. The original PDF is not retained for viewing.
+React loads documents and saved messages together on startup. It restores the selected PDF from localStorage if that ID still exists and filters messages by document ID. **All documents** has its own history. Source badges show filenames and pages. The original PDF is not retained for viewing.
+
+To test persistence, select **All documents**, ask about employee notice, then refresh. Verify the earlier exchange and citation reappear. Ask “What about contractors?” and check for 14 days with contractor.pdf, page 1. Then select sample.pdf alone and ask for contractor notice. Expect no supported contractor answer and no contractor citation.
 
 ## How the sidebar gets its data
 

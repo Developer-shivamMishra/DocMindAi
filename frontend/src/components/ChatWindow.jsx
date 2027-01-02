@@ -21,15 +21,15 @@ const ChatWindow = ({ messages, onSend, thinking, disabled }) => {
 
         {messages.length === 0 && !thinking && (
           <div className="flex h-full flex-col items-center justify-center">
-            <div className="mb-5 rounded-2xl bg-indigo-100 p-4">
-              <MessageSquareText size={36} className="text-indigo-600" />
+            <div className="mb-5 rounded-2xl bg-tint p-4">
+              <MessageSquareText size={36} className="text-accent" />
             </div>
 
-            <h2 className="text-3xl font-semibold text-slate-800">
+            <h2 className="text-3xl font-semibold text-ink">
               Chat with your documents
             </h2>
 
-            <p className="mt-3 text-center text-sm text-slate-500">
+            <p className="mt-3 text-center text-sm text-muted">
               {disabled
                 ? "Upload a PDF to get started."
                 : "Ask a question about your documents."}
@@ -55,7 +55,7 @@ const ChatWindow = ({ messages, onSend, thinking, disabled }) => {
               <div
                 className="flex h-9 w-9 shrink-0
                                 items-center justify-center rounded-full
-                                bg-indigo-100 text-indigo-600"
+                                bg-tint text-accent"
               >
                 <Bot size={18} />
               </div>
@@ -63,7 +63,7 @@ const ChatWindow = ({ messages, onSend, thinking, disabled }) => {
               <div
                 className="flex items-center gap-1.5
                                 rounded-2xl rounded-tl-sm border
-                                border-slate-200 bg-white px-5 py-4"
+                                border-line bg-surface px-5 py-4"
               >
                 <span
                   className="h-2 w-2 animate-bounce

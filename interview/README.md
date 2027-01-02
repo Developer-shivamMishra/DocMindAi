@@ -1133,3 +1133,49 @@ Compare repeated runs across representative inputs. Track correctness, citation 
 ### 259. Why bound retries?
 
 Retries add waiting time and can consume quota. The current generation client retries once for selected transient errors. A separate request deadline is needed to bound the overall wait.
+
+## Persistent chat and conversational retrieval
+
+### 260. Why did chats disappear after a refresh?
+
+Reloading recreates the React component with an empty message list. The app now requests saved exchanges from MongoDB through GET /messages when it starts.
+
+### 261. How are conversations separated?
+
+Each saved exchange carries a document ID. The All documents conversation uses null. React filters displayed messages and FastAPI queries recent exchanges for the same selection.
+
+### 262. Does a restored transcript give Gemini memory?
+
+Gemini sees the history included in each request. The server uses the previous question to expand the search and sends up to five recent exchanges to help interpret references. Only retrieved PDF passages should support factual claims.
+
+### 263. Why use both MongoDB and localStorage?
+
+MongoDB stores exchanges for the API. The browser stores a selected PDF ID so it can reopen that view after a reload. React checks that the document still exists.
+
+### 264. Why save a question and answer together?
+
+A single MongoDB insert stores the pair atomically. If generation fails before the insert, the database has no record of that attempt.
+
+### 265. Why persist citations?
+
+Saving the original filenames and pages lets React restore source badges without running retrieval again. A valid citation ID alone cannot establish that a passage supports a claim.
+
+### 266. Why use Promise.all on startup?
+
+Documents and messages can load concurrently. If either request fails, the combined promise rejects and the current UI shows a shared error.
+
+### 267. Why convert ObjectId to a string?
+
+JSON has no native MongoDB ObjectId type. String conversion plus a role suffix gives React two stable keys for each saved exchange.
+
+### 268. What would change for multiple users?
+
+Authenticate requests, enforce ownership for messages and document retrieval, and paginate history by timestamp and ID. Client-side filtering alone exposes the full response to the browser.
+
+### 269. What trade-off does a five-exchange window make?
+
+It limits the number of exchanges sent to Gemini. Long answers can still consume many tokens. Including the previous question in every search can also pull retrieval toward an old topic.
+
+### 270. How could a retry create duplicate messages?
+
+An insert can succeed before the client times out. A retry can then insert a second exchange. A stable request ID with a unique index scoped to the conversation could let the API return the saved response.

@@ -7,7 +7,7 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
 
 
     return(
-         <aside className="w-72 shrink-0 h-screen bg-white border-r border-slate-200 flex flex-col">
+         <aside className="w-72 shrink-0 h-screen bg-surface border-r border-line flex flex-col">
 
             {/* Logo */}
 
@@ -17,7 +17,7 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
                     <BookOpen size={24} />
                 </div>
 
-                <h1 className="text-xl font-bold text-slate-900">
+                <h1 className="text-xl font-bold text-ink">
                     DocMind AI
                 </h1>
 
@@ -38,7 +38,7 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
 
             <div className="flex-1 overflow-y-auto p-5">
 
-                <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted">
                     Documents ({documents.length})
                 </p>
 
@@ -50,8 +50,8 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
                     p-3 text-sm cursor-pointer transition-colors
                     ${
                         selectedDocument === null
-                            ? "bg-indigo-50 text-indigo-700"
-                            : "text-slate-600 hover:bg-slate-100"
+                            ? "bg-tint text-accent"
+                            : "text-secondary hover:bg-hover"
                     }`}
                 >
                     <Files size={18} />
@@ -74,8 +74,8 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
                         transition-colors
                         ${
                             selectedDocument === doc.document_id
-                                ? "bg-indigo-50 text-indigo-700"
-                                : "text-slate-600 hover:bg-slate-100"
+                                ? "bg-tint text-accent"
+                                : "text-secondary hover:bg-hover"
                         }`}
                     >
 
@@ -90,7 +90,7 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
                                 {doc.filename}
                             </p>
 
-                            <p className="mt-1 text-xs text-slate-400">
+                            <p className="mt-1 text-xs text-muted">
                                 {doc.pages} pages · {doc.chunks} chunks
                             </p>
 
@@ -104,7 +104,7 @@ const Sidebar = ({documents,selectedDocument,onSelect,onUpload,uploading})=>{
 
                 {documents.length === 0 && (
 
-                    <p className="mt-6 text-center text-sm text-slate-400">
+                    <p className="mt-6 text-center text-sm text-muted">
                         No documents uploaded yet.
                     </p>
 

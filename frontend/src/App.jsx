@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { getDocuments, uploadDocument, askQuestion } from "./services/api";
+import {
+  getDocuments,
+  uploadDocument,
+  askQuestion,
+  getMessages,
+} from "./services/api";
 import { LoaderCircle } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import ChatWindow from "./components/ChatWindow";
+import ThemeToggle from "./components/ThemeToggle";
 
 const App = () => {
   const [documents, setDocuments] = useState([]);
@@ -22,15 +28,28 @@ const App = () => {
 
     const loadDocuments = async () => {
       try {
-        const data = await getDocuments();
+        const [documentData, messageData] = await Promise.all([
+          getDocuments(),
+          getMessages(),
+        ]);
 
         if (!ignore) {
-          setDocuments(data);
+          setDocuments(documentData);
+
+          setMessages(messageData);
+
+          const savedDocument = localStorage.getItem("selectedDocument");
+
+          const documentExists = documentData.some(
+            (doc) => doc.document_id === savedDocument,
+          );
+
+          if (documentExists) {
+            setSelectedDocument(savedDocument);
+          }
         }
       } catch {
-        if (!ignore) {
-          setError("Unable to load documents");
-        }
+        if (!ignore) setError("Unable to load documents or chat history.");
       } finally {
         if (!ignore) {
           setLoading(false);
@@ -51,8 +70,15 @@ const App = () => {
     }
 
     setSelectedDocument(documentId);
+
+    if (documentId) {
+      localStorage.setItem("selectedDocument", documentId);
+    } else {
+      localStorage.removeItem("selectedDocument");
+    }
     setError("");
   };
+
   const handleUpload = async (file) => {
     if (thinking) return;
     try {
@@ -84,7 +110,7 @@ const App = () => {
       id: crypto.randomUUID(),
       role: "user",
       content: question,
-      documentId:selectedDocument
+      documentId: selectedDocument,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -99,12 +125,12 @@ const App = () => {
         role: "assistant",
         content: response.answer,
         sources: response.sources || [],
-        documentId:selectedDocument
+        documentId: selectedDocument,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-      return true
-    } catch(err) {
+      return true;
+    } catch (err) {
       const detail = err.response?.data?.detail;
 
       setError(
@@ -124,19 +150,19 @@ const App = () => {
   );
 
   const activeMessages = messages.filter(
-    (message)=> message.documentId ===  selectedDocument
-  )
+    (message) => message.documentId === selectedDocument,
+  );
 
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <LoaderCircle size={32} className="animate-spin text-indigo-600" />
+        <LoaderCircle size={32} className="animate-spin text-accent" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar
         documents={documents}
         selectedDocument={selectedDocument}
@@ -148,16 +174,18 @@ const App = () => {
       <main className="flex flex-1 flex-col min-w-0">
         {/* Header */}
 
-        <header className="border-b border-slate-200 bg-white px-6 py-5">
-          <h2 className="truncate font-semibold text-slate-800">
-            {activeDocument?.filename || "All documents"}
-          </h2>
-
-          <p className="mt-1 text-xs text-slate-400">
-            {activeDocument
-              ? "Searching selected document"
-              : "Searching across all documents"}
-          </p>
+        <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-6 py-5">
+          <div className="min-w-0">
+            <h2 className="truncate font-semibold">
+              {activeDocument?.filename || "All documents"}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {activeDocument
+                ? "Searching selected document"
+                : "Searching across all documents"}
+            </p>
+          </div>
+          <ThemeToggle />
         </header>
 
         {/* Error message */}
@@ -165,13 +193,18 @@ const App = () => {
         {error && (
           <div
             role="alert"
-            className="mx-6 mt-4 rounded-lg bg-red-50 p-4 text-sm text-red-600"
+            className="mx-6 mt-4 rounded-lg bg-danger-bg p-4 text-sm text-danger"
           >
             {error}
           </div>
         )}
 
-        <ChatWindow messages={activeMessages} onSend={handleSend} thinking={thinking} disabled={documents.length === 0  || uploading}/>
+        <ChatWindow
+          messages={activeMessages}
+          onSend={handleSend}
+          thinking={thinking}
+          disabled={documents.length === 0 || uploading}
+        />
       </main>
     </div>
   );

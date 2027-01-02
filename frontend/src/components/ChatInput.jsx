@@ -38,8 +38,8 @@ const ChatInput = ({ onSend, thinking, disabled }) => {
     <div className="w-full px-6 pb-6 pt-3">
       <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
         <div
-          className="rounded-2xl border border-slate-200
-                    bg-white p-4 shadow-sm transition-colors
+          className="rounded-2xl border border-line
+                    bg-surface p-4 shadow-sm transition-colors
                     focus-within:border-indigo-400"
         >
           <textarea
@@ -56,13 +56,13 @@ const ChatInput = ({ onSend, thinking, disabled }) => {
             rows={2}
             aria-label="Ask a question"
             className="w-full resize-none bg-transparent
-                        text-sm text-slate-800 outline-none
-                        placeholder:text-slate-400
+                        text-sm text-ink outline-none
+                        placeholder:text-muted
                         disabled:cursor-not-allowed"
           />
 
           <div className="mt-3 flex items-center justify-between">
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-muted">
               {question.length}/1000
             </span>
 
@@ -86,7 +86,7 @@ const ChatInput = ({ onSend, thinking, disabled }) => {
           </div>
         </div>
 
-        <p className="mt-2 text-center text-xs text-slate-400">
+        <p className="mt-2 text-center text-xs text-muted">
           AI can make mistakes. Verify answers with the cited sources.
         </p>
       </form>
