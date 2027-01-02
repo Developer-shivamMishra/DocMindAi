@@ -58,11 +58,12 @@ Obsolete points remain on disk but the current ID filter excludes them. The igno
 
 ## Run the FastAPI server
 
-Exit the CLI first because local Qdrant allows one process. For the local Docker instance, run `docker compose --env-file backend/.env up -d` from the project root. The following settings in `backend/.env` assume an existing unauthenticated development instance. Use an authenticated URI if you set MONGO_USER and MONGO_PASSWORD when initializing the volume. Keep secrets out of Git.
+FastAPI uses MongoDB Atlas for documents, messages and vector retrieval. The standalone CLI and migration script still use local Qdrant. Configure these values in `backend/.env` for development. Keep secrets out of Git.
 
 ```dotenv
-MONGODB_URI=mongodb://127.0.0.1:27019/
+MONGODB_URI=<Atlas connection string>
 MONGODB_DB=docmind_ai
+GEMINI_API_KEY=<Gemini key>
 ```
 
 From `backend` with the virtual environment active, run
@@ -71,7 +72,9 @@ From `backend` with the virtual environment active, run
 python -m uvicorn api:app --reload
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs). Keep this unauthenticated API local. All callers share the same documents and chat history.
+Open [Swagger UI](http://127.0.0.1:8000/docs) locally with the optional access key unset. The Atlas collection `chunks` needs a vector index named `vector_index1` on `embedding` (768 dimensions, cosine) and filter fields `document_id` and `_id`.
+
+The Render Blueprint in `render.yaml` uses `backend/requirements-render.txt`. Supply the Atlas URI, Gemini key and `FRONTEND_URL` (exact Vercel origin). Allow the service outbound IPs in Atlas. Render generates `DOCMIND_ACCESS_KEY` for the single shared workspace. Enter it in the app when prompted. Anyone with this key can see all documents and chats. For a manual Render service, set a strong random key yourself.
 
 1. Use **POST /upload** with multipart field `file` once per sample PDF. The API accepts text PDFs up to 10 MiB and retains passages and metadata without saving the original file.
 2. Check **GET /documents** for IDs and page and chunk counts. Uploading identical bytes reuses the original record.
@@ -116,7 +119,7 @@ A successful response includes both policies. Wording and citation order may var
 | `Depends(get_database)` | Supplies the handle stored on `app.state` to a route. |
 | `db.command("ping")` | Checks server responsiveness. A successful ping does not verify write access. |
 
-Selecting a database and pinging the server creates no application records. The database may remain invisible in Compass until the first write. Qdrant still serves document retrieval. The readiness check covers MongoDB only.
+The readiness check pings MongoDB. It does not test the Atlas vector index or Gemini.
 
 [MongoDB interview questions](interview/README.md#mongodb-and-pymongo)
 

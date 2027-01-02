@@ -1,6 +1,5 @@
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from  datetime import datetime,timezone
 from threading import Lock
 
@@ -8,11 +7,10 @@ import pymupdf
 
 from fastapi import  UploadFile,HTTPException
 from pymongo.database import Database
-from  qdrant_client import QdrantClient
 
 from pdf_loader import load_pdf
 from chunker import chunk_pages
-from vector_store import ingest
+from atlas_store import ingest
 
 MAX_FILE_SIZE= 10*1024*1024
 
@@ -21,7 +19,6 @@ upload_lock = Lock()
 def process_document(
         file:UploadFile,
         db:Database,
-        client:QdrantClient
 )->dict:
 
     filename =  Path(file.filename or "").name
@@ -85,7 +82,7 @@ def process_document(
             )
 
         chunk_ids = ingest(
-            client,
+            db,
             document_id,
             chunks
         )

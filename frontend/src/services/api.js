@@ -1,8 +1,14 @@
 import axios from "axios"
 
 const api = axios.create({
-    baseURL:"/api",
+    baseURL: import.meta.env.VITE_API_URL || "/api",
     timeout:120000
+})
+
+api.interceptors.request.use((config) => {
+    const key = sessionStorage.getItem("docmind-access")
+    if (key) config.headers.Authorization = `Bearer ${key}`
+    return config
 })
 
 export const getDocuments= async () => {

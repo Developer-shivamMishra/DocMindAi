@@ -31,4 +31,4 @@ Inspect both requests in the browser Network panel. If the POST is pending, chec
 
 Axios applies a 120-second timeout to each request. The server can continue indexing after the browser stops waiting. Keep both development servers running and avoid starting a second Uvicorn process on the same port.
 
-Run `npm run lint` and `npm run build` before publishing. The development proxy requires equivalent API routing when deployed. Keep Gemini and MongoDB credentials on the backend.
+Run `npm run lint` and `npm run build` before publishing. For Vercel, select `frontend` as the root, Vite as the preset and `dist` as the output. Set `VITE_API_URL` to the HTTPS Render origin without an `/api` suffix. Leave it unset locally for the Vite proxy. Keep all credentials out of Vite environment variables.
